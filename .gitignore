@@ -13,3 +13,8 @@ node_modules/
 frontend/dev-dist/
 .vscode/
 .DS_Store
+
+# 协作者的本地工作文件夹
+reports/
+memo/
+instructions/
