@@ -43,6 +43,21 @@ class NameTaken(Exception):
         self.name = name
 
 
+class OutOfReach(Exception):
+    """A proposal for a project the conversation is no longer in: it has
+    been moved since. Nothing is written; `folder` is the project the
+    proposal was raised in."""
+
+    def __init__(self, folder):
+        super().__init__(folder.name)
+        self.folder = folder
+
+
+def _in_reach(conv: Conversation, folder: Folder) -> bool:
+    """Whether `folder` is the conversation's project or one it inherits."""
+    return conv.folder is not None and folder.id in {f.id for f in conv.folder.ancestors()}
+
+
 #: What the app may approve without being asked.
 OFF = "off"
 #: Changes to the library as it already stands, plus new costumes on characters
@@ -228,6 +243,12 @@ def apply(proposal: LibraryProposal, *, select_new: bool = False) -> str:
     folder = proposal.folder
     if folder is None:
         return ""
+    if not _in_reach(conv, folder):
+        # Written into the project it was raised in, the edit would land
+        # where this conversation cannot see it, and the entries it creates
+        # would be switched on here and drawn from while in no list -- and a
+        # promotion would carry the conversation's own entry out of it.
+        raise OutOfReach(folder)
     payload = proposal.payload or {}
     taken = _taken_in_project(payload, conv, folder)
     if taken is not None:
@@ -296,6 +317,9 @@ def auto_approve(proposal: LibraryProposal, mode: str) -> bool:
         done = resolve(proposal.id, approve=True, select_new=True)
     except NameTaken as exc:
         log.info("library proposal %s not applied automatically: project already has %r", proposal.id, exc.name)
+        return False
+    except OutOfReach:
+        log.info("library proposal %s not applied automatically: the conversation has left its project", proposal.id)
         return False
     applied = bool(done and done.status == "applied")
     if applied:

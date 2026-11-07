@@ -2247,6 +2247,8 @@ class AssembledWordingTests(TestCase):
         "TOO_MANY_ATTEMPTS": {"minutes"},            # views.auth
         "LANGUAGE_UNKNOWN": {"codes"},               # views.appsettings
         "PROMPT_OVER_LIMIT": {"tokens", "limit"},    # pipeline._prompts_and_paint
+        "REDRAW_FAILED": {"error"},                  # pipeline.run_redraw
+        "PROPOSAL_OUT_OF_REACH": {"folder"},         # views.projects.resolve_proposal
         "EXPOSE_UNKNOWN": {"keys"},                  # pipeline._prompts_and_paint
         "LIBRARY_WRITTEN": {"what"},                 # pipeline._write_library
         "TITLE_REQUIRED": {"max"},                   # views.phrases / views.projects
@@ -2832,6 +2834,7 @@ class OneModelSeveralRoadsTests(TestCase):
 
         class Answered:
             status_code = 200
+            content = b'{"choices": [{"message": {"content": "h"}, "finish_reason": "length"}]}'
 
         with mock.patch.object(base.httpx, "Client") as client:
             client.return_value.__enter__.return_value.post.return_value = Answered()
@@ -2856,6 +2859,7 @@ class OneModelSeveralRoadsTests(TestCase):
 
         class Answered:
             status_code = 200
+            content = b'{"choices": [{"message": {"content": "h"}, "finish_reason": "length"}]}'
 
         with mock.patch.object(base.httpx, "Client") as client:
             post = client.return_value.__enter__.return_value.post
@@ -2957,6 +2961,7 @@ class OneModelSeveralRoadsTests(TestCase):
 
         class Answered:
             status_code = 200
+            content = b'{"choices": [{"message": {"content": "h"}, "finish_reason": "length"}]}'
 
         with mock.patch.object(base.httpx, "Client") as client:
             client.return_value.__enter__.return_value.post.return_value = Answered()

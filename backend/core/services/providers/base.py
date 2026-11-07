@@ -245,6 +245,42 @@ def _read_in_time(
     return box["status"], box["body"]
 
 
+def _read_answer(body: bytes, who: str) -> tuple[dict, LLMError | None]:
+    """
+    A 200's body, and what is wrong with it when the 200 is not an answer.
+
+    The status line can say 200 while the body says the endpoint failed.
+    A relay that has already sent its headers -- keeping a slow request alive
+    with whitespace -- can only report a later failure inside the body; a
+    vendor out of capacity says so in finish_reason
+    (insufficient_system_resource); a proxy can hand back an HTML page, or
+    the connection can close after nothing but keep-alive newlines. Each of
+    these is the endpoint failing, not the model answering, so each is
+    reported with the status it would have carried had the endpoint been able
+    to send one: the roads then step over it as they would over a 5xx, rather
+    than asking the same road again for an answer it cannot give.
+    """
+    try:
+        data = json.loads(body)
+    except ValueError:
+        text = body[:200].decode("utf-8", errors="replace").strip()
+        return {}, LLMError(f"{who} answered 200 without JSON: {text or '(empty)'}", status=502)
+    if not isinstance(data, dict):
+        return {}, LLMError(f"{who} answered 200 with something that is not an answer", status=502)
+    error = data.get("error")
+    if error and not data.get("choices"):
+        message = error.get("message") if isinstance(error, dict) else error
+        code = error.get("code") if isinstance(error, dict) else None
+        # a relay passes on the upstream's status where it has one: a 400 is
+        # still about the request, and stays with it
+        status = code if isinstance(code, int) and 400 <= code < 600 else 503
+        return data, LLMError(f"{who} answered 200 with an error: {str(message)[:300]}", status=status)
+    for choice in data.get("choices") or []:
+        if isinstance(choice, dict) and choice.get("finish_reason") == "insufficient_system_resource":
+            return data, LLMError(f"{who} is out of capacity (insufficient_system_resource)", status=503)
+    return data, None
+
+
 def post_with_retry(
     url: str,
     headers: dict,
@@ -277,7 +313,14 @@ def post_with_retry(
                     f"{who} HTTP {status}: {body[:500].decode('utf-8', errors='replace')}",
                     status=status,
                 )
-            return json.loads(body)
+            data, trouble = _read_answer(body, who)
+            if trouble is None:
+                return data
+            if _impassable(trouble) and attempt < retries - 1:
+                log.warning("%s: %s, retrying (%d)", who, trouble, attempt + 1)
+                time.sleep(4 * (attempt + 1))
+                continue
+            raise trouble
         except _AnswerTooLong:
             cut += 1
             if cut == 1 and attempt < retries - 1:
@@ -510,7 +553,9 @@ class Roads:
                     resp = client.post(
                         road.url, headers=road.headers, json={**road.extra, **road.probe}
                     )
-                if resp.status_code < 300:
+                # a 200 that carries a failure (see _read_answer) is the road
+                # still out, not back
+                if resp.status_code < 300 and _read_answer(resp.content, road.name)[1] is None:
                     self.clear(road)
                     reopened.append(road.name)
                 else:

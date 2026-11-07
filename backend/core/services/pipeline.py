@@ -988,10 +988,27 @@ def _commit_library(conversation: Conversation, message: Message, staged: librar
     the setting says so. What was done rides on the row for the inspector,
     and the row's copy of the layer (for a branch) is taken after.
     """
+    with transaction.atomic():
+        # Under the conversation's lock, which 重跑 takes as well. A stopped
+        # turn's worker can still be inside a NovelAI call when the user
+        # presses 重跑; the 重跑 takes back what the turn wrote, going by the
+        # snapshot written at the end of this function. So either all of this
+        # lands, snapshot included, before the 重跑 looks, or the 重跑 has
+        # already archived the turn and none of it is written: a turn that
+        # was asked again must not leave entries behind it.
+        list(Conversation.objects.select_for_update().filter(id=conversation.id).values_list("id", flat=True))
+        if Message.objects.filter(id=message.id, archived=True).exists():
+            log.info("message %s was replaced before its library writes landed; dropping them", message.id)
+            return
+        _commit_library_locked(conversation, message, staged)
+
+
+def _commit_library_locked(conversation: Conversation, message: Message, staged: library.Staged) -> None:
     settings_in, characters_in = staged.conversation_lists()
     notes: list[str] = []
     try:
-        done = library.write_conversation_entries(conversation, staged.seq, settings_in, characters_in)
+        with transaction.atomic():
+            done = library.write_conversation_entries(conversation, staged.seq, settings_in, characters_in)
         if done:
             notes.append(ui_text.LIBRARY_WRITTEN.format(what="、".join(done)))
     except Exception as exc:  # noqa: BLE001 -- a bad entry must not fail the turn
@@ -1002,9 +1019,11 @@ def _commit_library(conversation: Conversation, message: Message, staged: librar
         edits = _drop_noop_edits(conversation, edits)
     if edits:
         try:
-            parked = proposals.record(conversation, message, edits)
+            with transaction.atomic():
+                parked = proposals.record(conversation, message, edits)
             log.info("library proposal recorded for message %s", message.id)
-            proposals.auto_approve(parked, gensettings.of(conversation)["auto_library"])
+            with transaction.atomic():
+                proposals.auto_approve(parked, gensettings.of(conversation)["auto_library"])
         except Exception as exc:  # noqa: BLE001 -- a proposal must not fail the turn
             log.warning("could not record library proposal: %s", exc)
             notes.append(ui_text.PROPOSAL_NOT_RECORDED.format(error=str(exc)[:200]))
@@ -1389,6 +1408,11 @@ def run_redraw(message_id) -> None:
         return
     if message.status != "pending" or not message.nai_prompts:
         return
+    # A redraw adds to a turn that was already finished: its reply and its
+    # pictures stand whatever becomes of this attempt. So the row goes back to
+    # done however the redraw ends, and only what the redraw itself did is
+    # said on it -- a failure is a note under the turn, not the turn failing.
+    had = set(message.attachments.filter(kind="generated").values_list("id", flat=True))
     try:
         with _Heartbeat(message.id):
             _check_cancel(message.id)
@@ -1399,11 +1423,17 @@ def run_redraw(message_id) -> None:
             _finish(message.id, status="done", kind="image")
             log.info("redraw %s done (images=%d)", message.id, produced)
     except PipelineCancelled:
-        _finish_stopped(message)
+        painted = message.attachments.filter(kind="generated").exclude(id__in=had).exists()
+        # the cancel endpoint already flipped the row, so this cannot be
+        # guarded by status="pending"
+        Message.objects.filter(id=message.id).exclude(status="done").update(
+            status="done", error=ui_text.STOPPED_KEPT_PICTURES if painted else "",
+            phase="", heartbeat_at=timezone.now())
+        log.info("redraw %s stopped", message.id)
     except Exception as exc:  # noqa: BLE001
         log.exception("redraw failed for message %s", message.id)
-        _keep_unparsed(message.id, exc)
-        _finish(message.id, status="error", error=str(exc)[:2000])
+        _finish(message.id, status="done",
+                error=ui_text.REDRAW_FAILED.format(error=str(exc)[:300]))
     finally:
         Conversation.objects.filter(id=message.conversation_id).update(
             updated_at=timezone.now()

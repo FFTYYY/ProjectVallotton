@@ -75,15 +75,24 @@ def write(obj) -> bool:
         model.objects.filter(id=obj.id).update(lines_ai_at=tried, lines_tried_at=tried)
         log.info("patrol found nothing to paint in %s %s; the note stands alone", model.__name__, obj.id)
         return True
-    obj.positive = filled["positive"]
-    obj.negative = filled["negative"]
-    obj.prose = filled["prose"]
-    # dated when the look began: a note edited while the model was reading is
-    # one it did not see, and the entry waits again
-    obj.lines_ai_at = tried
-    obj.lines_tried_at = tried
-    obj.save(update_fields=["positive", "negative", "prose", "lines_ai_at", "lines_tried_at", "updated_at"])
-    log.info("entry filled for %s %s: %d tag(s)", model.__name__, obj.id, len(obj.positive))
+    # Written only over the entry the model was shown. Anything that changed
+    # it during the call -- tags corrected by hand, the lead rewriting it --
+    # is newer than this answer and stays; the entry is looked at again if
+    # its note is still ahead of its lines. Every write to an entry goes
+    # through save(), so updated_at is the version to hold it to.
+    #
+    # Dated when the look began: a note edited while the model was reading is
+    # one it did not see, and the entry waits again. lines_tried_at is left
+    # alone: it rests failures, and a fill that worked is no reason to make
+    # the next edit wait.
+    written = model.objects.filter(id=obj.id, updated_at=obj.updated_at).update(
+        positive=filled["positive"], negative=filled["negative"], prose=filled["prose"],
+        lines_ai_at=tried, updated_at=timezone.now(),
+    )
+    if not written:
+        log.info("patrol answer for %s %s dropped: the entry changed during the call", model.__name__, obj.id)
+        return False
+    log.info("entry filled for %s %s: %d tag(s)", model.__name__, obj.id, len(filled["positive"]))
     return True
 
 

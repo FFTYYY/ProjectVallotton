@@ -155,6 +155,16 @@ def _descendant_ids(folder: Folder) -> set[uuid.UUID]:
     return out
 
 
+def _rehome_tree(folder: Folder) -> None:
+    """
+    A folder has a new parent: every conversation at or below it now sees a
+    different chain of project entries, and drops the selections it can no
+    longer reach -- the same as a conversation moved on its own.
+    """
+    for conv in Conversation.objects.filter(folder_id__in=_descendant_ids(folder)):
+        library.rehome(conv)
+
+
 def inherited_library(folder: Folder | None) -> tuple[list[Setting], list[Character]]:
     """
     The library a conversation in `folder` may draw on: this folder's entries
@@ -346,8 +356,11 @@ def move_item(request):
                 return json_err(ui_text.FOLDER_INTO_ITSELF)
             if parent and _folder_depth(parent) >= MAX_DEPTH:
                 return json_err(ui_text.FOLDER_TOO_DEEP.format(max=MAX_DEPTH))
+            moved = folder.parent_id != (parent.id if parent else None)
             folder.parent = parent
             folder.save(update_fields=["parent", "updated_at"])
+            if moved:
+                _rehome_tree(folder)
             siblings = [
                 f for f in Folder.objects.filter(parent=parent) if f.id != folder.id
             ]
@@ -416,6 +429,7 @@ def archive_folder(request, folder_id: uuid.UUID):
             if parent is None or parent.is_archived:
                 folder.parent = None
                 folder.save(update_fields=["parent", "updated_at"])
+                _rehome_tree(folder)
 
     folder.refresh_from_db()
     return json_ok(folder_to_dict(folder, with_path=True))
@@ -492,6 +506,8 @@ def create_setting(request, folder_id: uuid.UUID):
     title = str(body.get("title") or "").strip()
     if not title or len(title) > MAX_NAME:
         return json_err(ui_text.TITLE_REQUIRED.format(max=MAX_NAME))
+    if library.key_syntax_clash(title):
+        return json_err(ui_text.ENTRY_NAME_RESERVED_CHARS)
     if Setting.objects.filter(folder=folder, conversation__isnull=True, title=title).exists():
         return json_err(ui_text.TITLE_TAKEN)
     pos = (folder.settings.aggregate(m=Max("position"))["m"] or 0) + 1
@@ -520,6 +536,10 @@ def setting_detail(request, setting_id: uuid.UUID):
         title = str(body.get("title") or "").strip()
         if not title or len(title) > MAX_NAME:
             return json_err(ui_text.TITLE_REQUIRED.format(max=MAX_NAME))
+        # an entry from before names were checked can keep its name while
+        # the rest of it is edited
+        if title != s.title and library.key_syntax_clash(title):
+            return json_err(ui_text.ENTRY_NAME_RESERVED_CHARS)
         if _layer_filter(Setting, s).filter(title=title).exclude(id=s.id).exists():
             return json_err(ui_text.TITLE_TAKEN)
         s.title = title
@@ -559,6 +579,8 @@ def create_character(request, folder_id: uuid.UUID):
     name = str(body.get("name") or "").strip()
     if not name or len(name) > MAX_NAME:
         return json_err(ui_text.NAME_REQUIRED.format(max=MAX_NAME))
+    if library.key_syntax_clash(name):
+        return json_err(ui_text.ENTRY_NAME_RESERVED_CHARS)
     if Character.objects.filter(folder=folder, conversation__isnull=True, name=name).exists():
         return json_err(ui_text.NAME_TAKEN)
     pos = (folder.characters.aggregate(m=Max("position"))["m"] or 0) + 1
@@ -601,6 +623,8 @@ def character_detail(request, character_id: uuid.UUID):
         name = str(body.get("name") or "").strip()
         if not name or len(name) > MAX_NAME:
             return json_err(ui_text.NAME_REQUIRED.format(max=MAX_NAME))
+        if name != c.name and library.key_syntax_clash(name):
+            return json_err(ui_text.ENTRY_NAME_RESERVED_CHARS)
         if _layer_filter(Character, c).filter(name=name).exclude(id=c.id).exists():
             return json_err(ui_text.NAME_TAKEN)
         c.name = name
@@ -641,6 +665,8 @@ def create_variant(request, character_id: uuid.UUID):
     title = str(body.get("title") or "").strip()
     if not title or len(title) > MAX_NAME:
         return json_err(ui_text.TITLE_REQUIRED.format(max=MAX_NAME))
+    if library.key_syntax_clash(title):
+        return json_err(ui_text.ENTRY_NAME_RESERVED_CHARS)
     if CharacterVariant.objects.filter(character=c, title=title).exists():
         return json_err(ui_text.VARIANT_TITLE_TAKEN)
     pos = (c.variants.aggregate(m=Max("position"))["m"] or 0) + 1
@@ -688,6 +714,8 @@ def variant_detail(request, variant_id: uuid.UUID):
         title = str(body.get("title") or "").strip()
         if not title or len(title) > MAX_NAME:
             return json_err(ui_text.TITLE_REQUIRED.format(max=MAX_NAME))
+        if title != v.title and library.key_syntax_clash(title):
+            return json_err(ui_text.ENTRY_NAME_RESERVED_CHARS)
         if CharacterVariant.objects.filter(character_id=v.character_id, title=title).exclude(id=v.id).exists():
             return json_err(ui_text.VARIANT_TITLE_TAKEN)
         v.title = title
@@ -738,6 +766,8 @@ def create_conversation_setting(request, conv_id: uuid.UUID):
     title = str(body.get("title") or "").strip()
     if not title or len(title) > MAX_NAME:
         return json_err(ui_text.TITLE_REQUIRED.format(max=MAX_NAME))
+    if library.key_syntax_clash(title):
+        return json_err(ui_text.ENTRY_NAME_RESERVED_CHARS)
     if Setting.objects.filter(conversation=conv, title=title).exists():
         return json_err(ui_text.TITLE_TAKEN)
     pos = (conv.own_settings.aggregate(m=Max("position"))["m"] or 0) + 1
@@ -766,6 +796,8 @@ def create_conversation_character(request, conv_id: uuid.UUID):
     name = str(body.get("name") or "").strip()
     if not name or len(name) > MAX_NAME:
         return json_err(ui_text.NAME_REQUIRED.format(max=MAX_NAME))
+    if library.key_syntax_clash(name):
+        return json_err(ui_text.ENTRY_NAME_RESERVED_CHARS)
     if Character.objects.filter(conversation=conv, name=name).exists():
         return json_err(ui_text.NAME_TAKEN)
     pos = (conv.own_characters.aggregate(m=Max("position"))["m"] or 0) + 1
@@ -991,6 +1023,10 @@ def resolve_proposal(request, proposal_id: uuid.UUID):
     except proposals.NameTaken as exc:
         # nothing written, still pending: tidy the project and press again
         return json_err(ui_text.PROPOSAL_NAME_TAKEN.format(name=exc.name), status=409)
+    except proposals.OutOfReach as exc:
+        # nothing written, still pending: it can only be dismissed, or approved
+        # again once the conversation is back under that project
+        return json_err(ui_text.PROPOSAL_OUT_OF_REACH.format(folder=exc.folder.name), status=409)
     if done is None:
         return json_err(ui_text.NO_PROPOSAL, status=404)
     return json_ok(proposal_to_dict(done))

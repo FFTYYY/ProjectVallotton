@@ -34,6 +34,7 @@
  "DEFAULT_VARIANT_TITLE": "默认",
  "EDIT_CHANGED_NOTHING": "绘图 AI 没有改出任何东西：这一张和上一张一字不差。请换个说法再试。",
  "EMPTY_REPLY_FALLBACK": "……抱歉，我走神了。能再说一遍吗？",
+ "ENTRY_NAME_RESERVED_CHARS": "名称里不能有「/」，也不能以「@」或「-」开头",
  "ENTRY_VARIANT": "{name}·{title}",
  "EXPOSE_UNKNOWN": "找不到这些条目：{keys}",
  "FILE_LOST": "文件已丢失",
@@ -101,6 +102,7 @@
  "PROPOSAL_CREATED_VARIANT": "新建变体「{name}·{title}」",
  "PROPOSAL_NAME_TAKEN": "无法写入，项目里已经有同名的「{name}」",
  "PROPOSAL_NOT_RECORDED": "主AI的资料库建议没记下来：{error}",
+ "PROPOSAL_OUT_OF_REACH": "这条提案修改的是项目「{folder}」，但对话已经不在这个项目里，只能忽略",
  "PROPOSAL_SUMMARY_SEP": "；",
  "PROPOSAL_UPDATED_CHARACTER": "更新角色「{name}」",
  "PROPOSAL_UPDATED_SETTING": "更新设定「{title}」",
@@ -109,6 +111,7 @@
  "PROVIDER_FAKE": "假模型（仅测试）",
  "PROVIDER_GROK": "Grok",
  "REASONING_CLIPPED": "\n…（后面还有 {chars} 字符，已截断）",
+ "REDRAW_FAILED": "重绘没有成功，原来的图都还在：{error}",
  "ROUTE_LABELS": {
   "deepseek": "DeepSeek 官方",
   "openrouter": "OpenRouter 备用"

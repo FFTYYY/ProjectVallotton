@@ -266,14 +266,10 @@ def reconcile(conversation_id) -> None:
                 _close(conv, run, "stopped")
                 return
 
-        if run["left"] <= 0:
-            _close(conv, run, "done")
-            return
-
-        # Nothing running, and the run wants more. This is the ordinary "queue
-        # the next one" path AND the recovery path: a backend that stopped
-        # between two turns leaves exactly this state, and it needs no special
-        # handling because there is nothing special about it.
+        # A failed turn is asked again before anything else is decided. The
+        # retry was paid for in _spend_retry, and `left` counts the rounds not
+        # yet started -- 0 while the last one runs -- so checking it first
+        # ended the run on the last round's first failure, as "done".
         if turn is not None and turn.status == "error" and not made_something:
             # The user's words are still up there, so this replaces the answer
             # rather than asking a second time — a run that stuttered should
@@ -282,10 +278,19 @@ def reconcile(conversation_id) -> None:
             Message.objects.filter(id=turn.id).update(archived=True)
             _new_assistant(conv, run)
             log.info("continuous: retrying a failed turn in %s", conv.id)
-        else:
-            run = {**run, "left": run["left"] - 1}
-            _save(conv, run)
-            _send_next(conv, run)
+            return
+
+        if run["left"] <= 0:
+            _close(conv, run, "done")
+            return
+
+        # Nothing running, and the run wants more. This is the ordinary "queue
+        # the next one" path AND the recovery path: a backend that stopped
+        # between two turns leaves exactly this state, and it needs no special
+        # handling because there is nothing special about it.
+        run = {**run, "left": run["left"] - 1}
+        _save(conv, run)
+        _send_next(conv, run)
 
 
 def tick() -> int:

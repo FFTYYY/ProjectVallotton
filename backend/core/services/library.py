@@ -295,6 +295,18 @@ def as_prompt_text(selection: Selection) -> str:
 
 
 # --------------------------------------------------------------- keys
+def key_syntax_clash(name: str) -> bool:
+    """
+    Whether a name a person typed would be read as key syntax rather than as
+    itself. Entries are named to the models by key -- `@` marks the project's,
+    `/` joins a character to a costume, a leading `-` takes an entry out of an
+    exposure -- so 「白天/夜晚」 would be read as a costume of 「白天」, and an
+    entry so named could never be exposed or rewritten as itself.
+    """
+    name = (name or "").strip()
+    return VARIANT_SEP in name or name.startswith((PROJECT_PREFIX, REMOVE_PREFIX))
+
+
 def parse_key(raw: str) -> tuple[bool, str, str]:
     """(is_project, character or setting key, variant title or '')."""
     key = (raw or "").strip()

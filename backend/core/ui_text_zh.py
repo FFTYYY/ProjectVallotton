@@ -60,6 +60,7 @@ TITLE_REQUIRED = "标题必填，最长 {max} 字"
 NAME_REQUIRED = "名称必填，最长 {max} 字"
 CONTENT_REQUIRED = "内容必填，最长 {max} 字"
 TITLE_TAKEN = "这个标题已经存在"
+ENTRY_NAME_RESERVED_CHARS = "名称里不能有「/」，也不能以「@」或「-」开头"
 NAME_TAKEN = "这个名称已经存在"
 VARIANT_TITLE_TAKEN = "这个变体标题已经存在"
 FOLDER_TOO_DEEP = "文件夹层级最多 {max} 层"
@@ -139,6 +140,7 @@ ENTRY_VARIANT = "{name}·{title}"
 #: A project write refused because the project already has that name: the
 #: conversation's entry stays where it is. {name} = the entry's name.
 PROPOSAL_NAME_TAKEN = "无法写入，项目里已经有同名的「{name}」"
+PROPOSAL_OUT_OF_REACH = "这条提案修改的是项目「{folder}」，但对话已经不在这个项目里，只能忽略"
 #: between the phrases of one card's summary
 PROPOSAL_SUMMARY_SEP = "；"
 
@@ -154,6 +156,7 @@ LIBRARY_WRITTEN = "写进本对话的资料库：{what}"
 PROPOSAL_NOT_RECORDED = "主AI的资料库建议没记下来：{error}"
 PAINT_ONE_FAILED = "这一批 {n} 张里有一张没画出来：{error}"
 STOPPED_KEPT_PICTURES = "已停止；留下了画出来的图"
+REDRAW_FAILED = "重绘没有成功，原来的图都还在：{error}"
 
 # ---------------------------------------------------------------- a model call that failed, as the row's error
 #: Thinking and answering share one token budget and this answer ran out of it.

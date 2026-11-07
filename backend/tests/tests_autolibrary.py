@@ -303,7 +303,7 @@ class AutoLibraryTests(TestCase):
         """
         import inspect
 
-        src = inspect.getsource(pipeline._commit_library)
+        src = inspect.getsource(pipeline._commit_library_locked)
         self.assertLess(src.index("proposals.record"), src.index("auto_approve"))
         # and record() writes the row and nothing else: no layer is touched
         src = inspect.getsource(proposals.record)

@@ -54,6 +54,7 @@ TITLE_REQUIRED = "A title is required, at most {max} characters"
 NAME_REQUIRED = "A name is required, at most {max} characters"
 CONTENT_REQUIRED = "Content is required, at most {max} characters"
 TITLE_TAKEN = "This title already exists"
+ENTRY_NAME_RESERVED_CHARS = "A name cannot contain “/” or start with “@” or “-”"
 NAME_TAKEN = "This name already exists"
 VARIANT_TITLE_TAKEN = "This variant title already exists"
 FOLDER_TOO_DEEP = "Folders nest at most {max} levels deep"
@@ -133,6 +134,7 @@ ENTRY_VARIANT = "{name} · {title}"
 #: A project write refused because the project already has that name: the
 #: conversation's entry stays where it is. {name} = the entry's name.
 PROPOSAL_NAME_TAKEN = "Not written: the project already has “{name}”"
+PROPOSAL_OUT_OF_REACH = "This proposal edits the project “{folder}”, which this conversation is no longer in; it can only be dismissed"
 #: between the phrases of one card's summary
 PROPOSAL_SUMMARY_SEP = "; "
 
@@ -148,6 +150,7 @@ LIBRARY_WRITTEN = "Written into this conversation's library: {what}"
 PROPOSAL_NOT_RECORDED = "The lead AI's library proposal was not recorded: {error}"
 PAINT_ONE_FAILED = "One of this batch of {n} pictures was not painted: {error}"
 STOPPED_KEPT_PICTURES = "Stopped; the pictures already painted were kept"
+REDRAW_FAILED = "The redraw did not work; the pictures already here are kept: {error}"
 
 # ---------------------------------------------------------------- a model call that failed, as the row's error
 #: Thinking and answering share one token budget and this answer ran out of it.
