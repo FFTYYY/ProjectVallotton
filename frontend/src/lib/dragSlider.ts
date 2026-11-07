@@ -35,7 +35,7 @@ type Range = {
 };
 
 export function useDragOnlyOnTouch({ min, max, step, onChange }: Range) {
-  const drag = useRef<{ startX: number; moving: boolean } | null>(null);
+  const drag = useRef<{ startX: number; moving: boolean; last: number } | null>(null);
 
   const valueAt = useCallback(
     (input: HTMLInputElement, clientX: number) => {
@@ -56,7 +56,7 @@ export function useDragOnlyOnTouch({ min, max, step, onChange }: Range) {
     const el = input(e.currentTarget);
     if (!el || el.disabled) return;
     e.preventDefault();
-    drag.current = { startX: e.clientX, moving: false };
+    drag.current = { startX: e.clientX, moving: false, last: Number(el.value) };
     e.currentTarget.setPointerCapture(e.pointerId);
   }, []);
 
@@ -68,7 +68,12 @@ export function useDragOnlyOnTouch({ min, max, step, onChange }: Range) {
       const el = input(e.currentTarget);
       if (!el) return;
       state.moving = true;
-      onChange(valueAt(el, e.clientX));
+      // pointermove fires many times a second, mostly without crossing a
+      // step; each change is a write to the server, so only a new value is one
+      const value = valueAt(el, e.clientX);
+      if (value === state.last) return;
+      state.last = value;
+      onChange(value);
     },
     [onChange, valueAt],
   );

@@ -270,8 +270,12 @@ export function Sidebar({ open, dragging, onClose }: SidebarProps) {
   async function onNewChatInFolder() {
     if (!targetFolderId) return;
     onClose();
-    const conv = await createConversation(targetFolderId);
-    navigate(`/c/${conv.id}`);
+    try {
+      const conv = await createConversation(targetFolderId);
+      navigate(`/c/${conv.id}`);
+    } catch {
+      // createConversation has already said what went wrong
+    }
   }
 
   async function onLogout() {

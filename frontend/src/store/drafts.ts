@@ -29,11 +29,27 @@ function prune(map: Record<string, string>): Record<string, string> {
   return out;
 }
 
+/** A message the server turned away, handed back to the composer it came from. */
+export interface Returned {
+  text: string;
+  files: File[];
+}
+
 interface DraftState {
   byConv: Record<string, string>;
+  /**
+   * Sends that were refused (busy, a file the server will not take), by
+   * conversation. The composer has already been emptied by then, and the
+   * placeholder that held the words is gone with the refusal; this is where
+   * they wait for that conversation's composer to take them back -- now, or
+   * when you next open it. Not written to storage: files cannot be.
+   */
+  returned: Record<string, Returned>;
   get: (key: string | undefined) => string;
   set: (key: string | undefined, text: string) => void;
   clear: (key: string | undefined) => void;
+  giveBack: (key: string, text: string, files: File[]) => void;
+  takeBack: (key: string) => Returned | undefined;
 }
 
 export const useDrafts = create<DraftState>((set, get) => {
@@ -55,6 +71,27 @@ export const useDrafts = create<DraftState>((set, get) => {
       const byConv = { ...get().byConv };
       delete byConv[key];
       save(byConv);
+    },
+    returned: {},
+    giveBack: (key, text, files) => {
+      const was = get().returned[key];
+      set({
+        returned: {
+          ...get().returned,
+          [key]: {
+            text: [was?.text, text].filter((x) => x?.trim()).join("\n"),
+            files: [...(was?.files ?? []), ...files],
+          },
+        },
+      });
+    },
+    takeBack: (key) => {
+      const got = get().returned[key];
+      if (!got) return undefined;
+      const returned = { ...get().returned };
+      delete returned[key];
+      set({ returned });
+      return got;
     },
   };
 });

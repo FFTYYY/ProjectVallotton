@@ -12,7 +12,7 @@ import {
   toWire,
   type Values,
 } from "../lib/genSettings";
-import { inOrder } from "../lib/inOrder";
+import { convSettingsKey, inOrder } from "../lib/inOrder";
 import { useAppSettings } from "./appSettings";
 import { useChat } from "./chat";
 
@@ -161,7 +161,7 @@ export const useSettings = create<SettingsState>((set, get) => {
     chat.mergeGenSettings(id, toWire(patch));
     // queued per conversation so four controls moved in a second do not arrive
     // as four concurrent writes to the same row — see lib/inOrder
-    inOrder(`conv:${id}`, async () => {
+    inOrder(convSettingsKey(id), async () => {
       let conv: Conversation | null = null;
       try {
         conv = await api.patch<Conversation>(`/api/conversations/${id}`, {

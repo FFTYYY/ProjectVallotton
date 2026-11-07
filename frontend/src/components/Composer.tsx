@@ -57,6 +57,11 @@ export function Composer({
   draftKey,
 }: ComposerProps) {
   const [text, setText] = useState(() => useDrafts.getState().get(draftKey));
+  const textRef = useRef(text);
+  textRef.current = text;
+  // read by the hand-in sink, which is registered once and outlives a switch
+  const keyRef = useRef(draftKey);
+  keyRef.current = draftKey;
   const [attached, setAttached] = useState<Attached[]>([]);
   const [dragover, setDragover] = useState(false);
   const taRef = useRef<HTMLTextAreaElement>(null);
@@ -84,6 +89,32 @@ export function Composer({
   }, [draftKey]);
 
   /**
+   * A send the server turned away comes back here (see useDrafts.returned):
+   * at once if this conversation is on screen, or when it is next opened.
+   * After the effect above, so a conversation switch has settled first.
+   */
+  const returned = useDrafts((s) => (draftKey ? s.returned[draftKey] : undefined));
+  useEffect(() => {
+    if (!draftKey || !returned) return;
+    const got = useDrafts.getState().takeBack(draftKey);
+    if (got) restore(got.text, got.files);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draftKey, returned]);
+
+  /** Put back what did not go out, ahead of anything typed since. */
+  function restore(words: string, files: File[]) {
+    if (words) {
+      // a keyed composer's draft is its text; read it there, because just
+      // after a conversation switch the ref still holds the last one's
+      const now = draftKey ? useDrafts.getState().get(draftKey) : textRef.current;
+      const next = now.trim() ? `${words}\n${now}` : words;
+      setText(next);
+      useDrafts.getState().set(draftKey, next);
+    }
+    if (files.length) addFiles(files);
+  }
+
+  /**
    * Say where things can be handed in: a quick phrase from the right rail, a
    * picture from the full-screen view.
    *
@@ -95,7 +126,10 @@ export function Composer({
   useEffect(() => {
     const sink = {
       append(text: string) {
-        setText((t) => t + text);
+        const next = textRef.current + text;
+        setText(next);
+        // saved like typing is, or a switch away and back loses it
+        useDrafts.getState().set(keyRef.current, next);
         if (!coarsePointer()) taRef.current?.focus();
       },
       attach(files: File[]) {
@@ -204,7 +238,14 @@ export function Composer({
     const files = attached.map((a) => a.file);
     attached.forEach((a) => URL.revokeObjectURL(a.url));
     setAttached([]);
-    await onSend(t, files);
+    try {
+      await onSend(t, files);
+    } catch {
+      // the message never left (the conversation could not be made, say):
+      // what was typed comes back instead of vanishing with it. Whoever
+      // threw has already said why.
+      restore(t, files);
+    }
   }
 
   function onKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {

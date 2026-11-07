@@ -25,11 +25,46 @@ import {
   type MessagesResponse,
 } from "../api/types";
 import { toWire } from "../lib/genSettings";
+import { convSettingsKey, settled } from "../lib/inOrder";
+import { useDrafts } from "./drafts";
 import { useProjects } from "./projects";
 import { genTweaksForNew } from "./settings";
 import { useToasts } from "./toast";
 
 const LOCAL_SEQ_BASE = 1_000_000_000;
+
+/** Conversations this tab created, in order; see refreshedList. */
+const madeHere: string[] = [];
+
+/**
+ * The conversation list after a fresh first page arrives.
+ *
+ * The listing is refreshed on a timer, on focus and after every turn, and it
+ * only ever asks for the first page. Taken as the whole list, it dropped every
+ * page loaded by scrolling, every 45 seconds. So the page replaces only the
+ * stretch it covers: what was held further down stays, in order, while there
+ * is more beyond the page. What is gone from inside that stretch (archived or
+ * deleted elsewhere) goes.
+ *
+ * `madeSince` are conversations created here after the request left: a
+ * listing read before they existed cannot speak for them, and taking it at
+ * its word made a brand-new conversation vanish from the list.
+ */
+export function refreshedList(
+  held: Conversation[],
+  page: Conversation[],
+  more: boolean,
+  madeSince: string[],
+): Conversation[] {
+  const inPage = new Set(page.map((c) => c.id));
+  const born = held.filter((c) => madeSince.includes(c.id) && !inPage.has(c.id));
+  if (!more || page.length === 0) return [...born, ...page];
+  const edge = Date.parse(page[page.length - 1].updated_at);
+  const below = held.filter(
+    (c) => !inPage.has(c.id) && !madeSince.includes(c.id) && Date.parse(c.updated_at) <= edge,
+  );
+  return [...born, ...page, ...below];
+}
 const CONV_PAGE = 50;
 const MSG_PAGE = 60;
 let localCounter = 0;
@@ -234,6 +269,10 @@ export const useChat = create<ChatState>((set, get) => {
   }
 
   async function doSend(convId: string, send: PendingSend, placeholderId: string) {
+    // The server reads this conversation's settings from its row the moment
+    // the turn starts, so a control moved just before pressing send has to
+    // have landed there first.
+    await settled(convSettingsKey(convId));
     const form = new FormData();
     form.set("text", send.text);
     form.set("client_msg_id", send.clientMsgId);
@@ -272,6 +311,8 @@ export const useChat = create<ChatState>((set, get) => {
             [convId]: (s.messages[convId] ?? []).filter((m) => m.id !== placeholderId),
           },
         }));
+        // the placeholder was the only copy of what was typed
+        useDrafts.getState().giveBack(convId, send.text, send.files);
         toast(t.stillGenerating);
         return;
       }
@@ -282,6 +323,7 @@ export const useChat = create<ChatState>((set, get) => {
             [convId]: (s.messages[convId] ?? []).filter((m) => m.id !== placeholderId),
           },
         }));
+        useDrafts.getState().giveBack(convId, send.text, send.files);
         toast(err.message);
         return;
       }
@@ -314,13 +356,17 @@ export const useChat = create<ChatState>((set, get) => {
     failedSends: {},
 
     loadConversations: async () => {
+      const mark = madeHere.length;
       try {
         const resp = await api.get<ConversationsResponse>(
           `/api/conversations?limit=${CONV_PAGE}`,
         );
         set((s) => ({
-          conversations: resp.conversations.map((c) =>
-            withLocalSettings(s.convMeta[c.id], c),
+          conversations: refreshedList(
+            s.conversations,
+            resp.conversations.map((c) => withLocalSettings(s.convMeta[c.id], c)),
+            resp.has_more,
+            madeHere.slice(mark),
           ),
           conversationsLoaded: true,
           hasMoreConvs: resp.has_more,
@@ -390,10 +436,18 @@ export const useChat = create<ChatState>((set, get) => {
       // defaults themselves are the server's, and asking it to use them is
       // done by saying nothing — see genTweaksForNew.
       const tweaks = toWire(genTweaksForNew());
-      const conv = await api.post<Conversation>("/api/conversations", {
-        folder_id: folderId,
-        ...(Object.keys(tweaks).length ? { gen_settings: tweaks } : {}),
-      });
+      let conv: Conversation;
+      try {
+        conv = await api.post<Conversation>("/api/conversations", {
+          folder_id: folderId,
+          ...(Object.keys(tweaks).length ? { gen_settings: tweaks } : {}),
+        });
+      } catch (err) {
+        // said here, and thrown on: the caller has to know there is no
+        // conversation (the new-chat composer puts the message back)
+        toastErr(err);
+        throw err;
+      }
       useProjects.getState().noteConversation({
         id: conv.id,
         title: conv.title,
@@ -401,6 +455,7 @@ export const useChat = create<ChatState>((set, get) => {
         folder_id: conv.folder_id,
         position: conv.position,
       });
+      madeHere.push(conv.id);
       set((s) => ({
         conversations: [conv, ...s.conversations],
         convMeta: { ...s.convMeta, [conv.id]: conv },
