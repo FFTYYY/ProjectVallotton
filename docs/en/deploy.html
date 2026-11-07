@@ -97,7 +97,7 @@ cd /srv/vallotton/app</code></pre>
 </table></div>
 <p>The following items are optional but commonly used:</p>
 <ul>
-  <li><code>OPENROUTER_API_KEY</code>: an OpenRouter API key. With it set, if the language model's official endpoint cannot be reached, Vallotton switches temporarily to the OpenRouter backup route by itself.</li>
+  <li><code>OPENROUTER_API_KEY</code>: an OpenRouter API key. With it set, if the language model's official endpoint cannot be reached or reports that it is overloaded, Vallotton switches temporarily to the OpenRouter backup route by itself.</li>
   <li><code>MCP_TOKEN</code>: the MCP key. Needed only if you intend to enable <a href="#mcp">MCP</a>. Usually a string of random characters; you copy it when you need it.</li>
   <li>The model names and reasoning effort for each provider, such as <code>DEEPSEEK_MODEL</code> and <code>GROK_REASONING_EFFORT</code>: change these if you want a different model or want things faster or slower. The full list is in the environment variables appendix below.</li>
 </ul>
@@ -201,7 +201,7 @@ tar czf media-$(date +%F).tar.gz -C /srv/vallotton media</code></pre>
 <tr><td><code>DEEPSEEK_RETRIES</code></td><td><code>2</code></td><td>How many times to retry automatically when DeepSeek's answer is empty or malformed (DeepSeek has formatting hiccups now and then).</td></tr>
 <tr><td><code>DEEPSEEK_CONTEXT_LIMIT</code></td><td><code>1000000</code></td><td>DeepSeek's context limit.</td></tr>
 <tr><td><code>DEEPSEEK_LONG_CONTEXT_THRESHOLD</code></td><td><code>400000</code></td><td>The conversation context length at which you get a reminder, once, when using DeepSeek.</td></tr>
-<tr><td><code>OPENROUTER_API_KEY</code></td><td>empty</td><td>OpenRouter key. DeepSeek's official service is not always stable; with an OpenRouter key set, a timeout on the official endpoint switches automatically to the same model on OpenRouter.</td></tr>
+<tr><td><code>OPENROUTER_API_KEY</code></td><td>empty</td><td>OpenRouter key. DeepSeek's official service is not always stable; with an OpenRouter key set, a timeout or an overload on the official endpoint switches automatically to the same model on OpenRouter.</td></tr>
 <tr><td><code>OPENROUTER_BASE</code></td><td><code>https://openrouter.ai/api/v1</code></td><td>Address of the OpenRouter backup route.</td></tr>
 <tr><td><code>OPENROUTER_MODEL</code></td><td><code>deepseek/deepseek-v4.1-flash</code></td><td>The model used on the OpenRouter backup route.</td></tr>
 <tr><td><code>LLM_ROAD_BLOCKED_SECONDS</code></td><td><code>1800</code></td><td>After the official endpoint fails, how many seconds at most to route around it.</td></tr>

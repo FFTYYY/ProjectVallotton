@@ -97,7 +97,7 @@ cd /srv/vallotton/app</code></pre>
 </table></div>
 <p>下面几项不是必填的，但比较常用：</p>
 <ul>
-  <li><code>OPENROUTER_API_KEY</code>：Openrouter的API key。填了以后，如果语言模型的官方接口连不上，Vallotton会自动暂时切换到OpenRouter备用线路。</li>
+  <li><code>OPENROUTER_API_KEY</code>：Openrouter的API key。填了以后，如果语言模型的官方接口连不上或者报告过载，Vallotton会自动暂时切换到OpenRouter备用线路。</li>
   <li><code>MCP_TOKEN</code>：MCP的密钥。只有打算开启<a href="#mcp">MCP</a>时需要填。一般填一串随机字符，用到的时候复制即可。</li>
   <li>各家的模型型号和推理强度，比如<code>DEEPSEEK_MODEL</code>、<code>GROK_REASONING_EFFORT</code>：想换模型或者调快慢时改。详细列表见后文环境变量一览</li>
 </ul>
@@ -201,7 +201,7 @@ tar czf media-$(date +%F).tar.gz -C /srv/vallotton media</code></pre>
 <tr><td><code>DEEPSEEK_RETRIES</code></td><td><code>2</code></td><td>DeepSeek回答为空或者格式不对时，自动重试次数（DeepSeek偶尔会有格式问题）。</td></tr>
 <tr><td><code>DEEPSEEK_CONTEXT_LIMIT</code></td><td><code>1000000</code></td><td>DeepSeek上下文的上限。</td></tr>
 <tr><td><code>DEEPSEEK_LONG_CONTEXT_THRESHOLD</code></td><td><code>400000</code></td><td>DeepSeek对话上下文长度到多少时提醒你一次。</td></tr>
-<tr><td><code>OPENROUTER_API_KEY</code></td><td>空</td><td>Openrouter的密钥。由于DeepSeek官方的服务有些时候不太稳定，如果填了Openrouter的密钥，那么官方接口超时时会自动转到OpenRouter上的同一个模型。</td></tr>
+<tr><td><code>OPENROUTER_API_KEY</code></td><td>空</td><td>Openrouter的密钥。由于DeepSeek官方的服务有些时候不太稳定，如果填了Openrouter的密钥，那么官方接口超时或者过载时会自动转到OpenRouter上的同一个模型。</td></tr>
 <tr><td><code>OPENROUTER_BASE</code></td><td><code>https://openrouter.ai/api/v1</code></td><td>Openrouter备用线路的地址。</td></tr>
 <tr><td><code>OPENROUTER_MODEL</code></td><td><code>deepseek/deepseek-v4.1-flash</code></td><td>Openrouter备用线路上用的模型。</td></tr>
 <tr><td><code>LLM_ROAD_BLOCKED_SECONDS</code></td><td><code>1800</code></td><td>官方接口出错以后，最长绕开它多少秒。</td></tr>
