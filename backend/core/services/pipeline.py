@@ -1284,6 +1284,9 @@ def _draw_turn(conversation: Conversation, message: Message, result: dict, stage
                     fatal=(PipelineCancelled,),
                     hopeless=dead_end,
                     check_answer=_exposure_check(conversation, staged),
+                    # the row describes the picture the turn is holding: the
+                    # first one, or the last round that painted
+                    exposed=lambda: library.exposed_keys_of(Message.objects.filter(id=message.id).first()),
                 ),
             )
             nai_prompts = outcome.nai_prompts

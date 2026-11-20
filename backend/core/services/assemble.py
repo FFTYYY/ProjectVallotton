@@ -62,9 +62,8 @@ def clean_answer(parsed: object) -> dict:
         key = _str(item.get("key"))
         if not key:
             continue
-        use = item.get("use")
         entries[key] = {
-            "use": True if use is None else bool(use),
+            "use": _flag(item.get("use"), default=True),
             "add_positive": split_tags(item.get("add_positive")),
             "remove_positive": split_tags(item.get("remove_positive")),
             "add_negative": split_tags(item.get("add_negative")),
@@ -87,6 +86,27 @@ def clean_answer(parsed: object) -> dict:
         "subjects": subjects,
         "size": size if size in ("portrait", "landscape", "square") else "",
     }
+
+
+#: what a model may write for "no" when a boolean comes back as a word
+_NO = frozenset({"false", "no", "n", "0", "off"})
+
+
+def _flag(v, *, default: bool) -> bool:
+    """
+    A yes/no from a model's answer. Read by meaning, not by truthiness: a
+    model that writes the boolean as a string writes "false" as often as
+    false, and bool("false") is True -- which put an entry the picture had
+    turned down (another costume, a scene it does not use) into the prompt.
+    """
+    if v is None:
+        return default
+    if isinstance(v, str):
+        word = v.strip().lower()
+        if not word:
+            return default
+        return word not in _NO
+    return bool(v)
 
 
 def _coord(v):

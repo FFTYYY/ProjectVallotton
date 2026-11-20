@@ -3663,7 +3663,8 @@ class SchemaProseSaysWhatTheSampleCannotTests(TestCase):
         self.assertIn("edits、draw", prose)
 
     def test_a_nullable_scalar_carries_it_inline(self):
-        self.assertIn('"<number> | null"', self._prose(llm.DRAW_SCHEMA))
+        # a number is drawn bare, as the value would be written
+        self.assertIn('"center_x": <number> | null', self._prose(llm.DRAW_SCHEMA))
         nullable_string = {"name": "x", "schema": {"type": "object", "properties": {
             "note": {"anyOf": [{"type": "string"}, {"type": "null"}]}}}}
         self.assertIn('"<string> | null"', self._prose(nullable_string))

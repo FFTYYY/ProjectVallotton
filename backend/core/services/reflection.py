@@ -117,6 +117,10 @@ class Hooks:
     #: (answer) -> str — what does not hold together in a round's answer
     #: (llm._ask's check); "" when it does. None checks nothing.
     check_answer: Callable[[dict], str] | None = None
+    #: () -> keys -- what the picture being looked at exposed. A round's
+    #: `expose` adds to and takes from exactly this list, so the note about
+    #: the picture names it, as the ordinary history's note does.
+    exposed: Callable[[], list[str]] = lambda: []
 
 
 @dataclass
@@ -135,6 +139,7 @@ def _images_block(
     images: list,
     image_url: Callable[[object], str | None],
     nai_prompts: dict | None = None,
+    exposed: list[str] | None = None,
 ) -> dict | None:
     """
     One round's pictures, in a turn of the app's own.
@@ -147,7 +152,7 @@ def _images_block(
     # answer build_history asks it for. This turn is the one actually looking
     # at the picture, and while it decided for itself it was the one that
     # forgot to name it.
-    said = "\n".join(drawnote.lines(nai_prompts, with_images=True))
+    said = "\n".join(drawnote.lines(nai_prompts, with_images=True, exposed=exposed))
     parts: list[dict] = [{"type": "text", "text": said}]
     for att in images[: SHAPE.max_images_per_round]:
         url = image_url(att)
@@ -231,7 +236,7 @@ def _loop(
         budget -= 1
         round_no += 1
         hooks.check_cancel()
-        block = _images_block(outcome.images, hooks.image_url, outcome.nai_prompts)
+        block = _images_block(outcome.images, hooks.image_url, outcome.nai_prompts, hooks.exposed())
         if block is None:
             log.warning("reflection: no readable image for round %d, stopping", round_no)
             break

@@ -416,6 +416,8 @@ def _skeleton(schema: dict, path: str = "", nullable=None, lists=None) -> object
             # a scalar can carry the alternative inline; a shape cannot, so it
             # gets named in the note instead
             inner = _skeleton(real[0], path, nullable, lists) if real else None
+            if isinstance(inner, _Bare):
+                return _Bare(inner + " | null")
             if isinstance(inner, str):
                 return inner + " | null"
             if path:
@@ -436,12 +438,44 @@ def _skeleton(schema: dict, path: str = "", nullable=None, lists=None) -> object
         return [_skeleton(schema.get("items") or {}, f"{path}[]", nullable, lists)]
     if t == "integer" or t == "number":
         lo, hi = schema.get("minimum"), schema.get("maximum")
-        return f"<{t}{f' {lo}..{hi}' if lo is not None and hi is not None else ''}>"
+        return _Bare(f"<{t}{f' {lo}..{hi}' if lo is not None and hi is not None else ''}>")
     if t == "boolean":
-        return "<true|false>"
+        return _Bare("true | false")
     if schema.get("enum"):
-        return " | ".join(str(x) for x in schema["enum"])
+        # an empty choice is the outro's "no content, empty string": drawn as
+        # one more option it left a dangling " | " at the end of the line
+        return " | ".join(str(x) for x in schema["enum"] if str(x) != "")
     return "<string>"
+
+
+class _Bare(str):
+    """
+    A placeholder for a value that is not a string. json.dumps would put it
+    in quotes like any other, and a sample that shows "use": "<true|false>"
+    teaches the model to answer with the string "false" -- which the drawing
+    model's prompt forbids, and which reads as true. _render prints these
+    without their quotes.
+    """
+
+
+def _render(skeleton: object) -> str:
+    bare: dict[str, str] = {}
+
+    def mark(node):
+        if isinstance(node, _Bare):
+            token = f"@@bare{len(bare)}@@"
+            bare[token] = str(node)
+            return token
+        if isinstance(node, dict):
+            return {k: mark(v) for k, v in node.items()}
+        if isinstance(node, list):
+            return [mark(v) for v in node]
+        return node
+
+    text = json.dumps(mark(skeleton), ensure_ascii=False, indent=2)
+    for token, said in bare.items():
+        text = text.replace(f'"{token}"', said)
+    return text
 
 
 # --------------------------------------------------------------------------
@@ -677,11 +711,7 @@ def schema_prose(schema: dict) -> str:
     """
     nullable: list[str] = []
     lists: list[str] = []
-    body = json.dumps(
-        _skeleton(schema.get("schema") or {}, "", nullable, lists),
-        ensure_ascii=False,
-        indent=2,
-    )
+    body = _render(_skeleton(schema.get("schema") or {}, "", nullable, lists))
     notes = [wording.SCHEMA_PROSE_OUTRO]
     if lists:
         notes.append(wording.SCHEMA_PROSE_LISTS.format(fields="、".join(lists)))

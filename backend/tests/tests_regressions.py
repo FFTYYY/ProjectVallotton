@@ -451,3 +451,55 @@ class ARoadThatAnswersWithAFailureIsSteppedOver(TestCase):
         with self.assertRaises(LLMError) as caught:
             self._complete(json.dumps({"error": {"message": "context too long", "code": 400}}).encode())
         self.assertEqual(caught.exception.status, 400)
+
+
+# ------------------------------------------------------------ booleans, as said
+class AnEntryTurnedDownStaysOut(TestCase):
+    """`use` is read by meaning: an answer that writes it as the string
+    "false" leaves the entry out, as false does. And the sample a provider
+    without native structured output is shown draws booleans and numbers
+    bare, the way they are to be written."""
+
+    def test_use_written_as_a_word(self):
+        from core.services import assemble
+
+        for said, used in [(False, False), ("false", False), ("False", False), ("no", False), ("0", False),
+                           (True, True), ("true", True), (None, True), ("", True)]:
+            parsed = {"entries": [{"key": "林/泳装", "use": said}]}
+            self.assertIs(assemble.clean_answer(parsed)["entries"]["林/泳装"]["use"], used, said)
+
+    def test_the_sample_draws_non_strings_bare(self):
+        from core.services.providers.base import schema_prose
+
+        prose = schema_prose(llm.DRAW_SCHEMA)
+        self.assertIn('"use": true | false,', prose)
+        self.assertNotIn('"<true|false>"', prose)
+        self.assertIn('"center_x": <number> | null', prose)
+        self.assertNotIn(" | \"", schema_prose(llm.LEAD_SCHEMA))   # no empty enum choice
+
+
+# ------------------------------------------------------------ reflection notes
+class AReflectionRoundSeesWhatThePictureExposed(TestCase):
+    """The note in front of a reflection round names the entries the picture
+    it is looking at exposed, as the ordinary history's note does: a round's
+    `expose` adds to and takes from that list."""
+
+    def test_the_note_names_the_exposure(self):
+        from core.services import reflection
+
+        seen = []
+
+        def look(messages, on_retry=None, check=None):
+            seen.append(json.dumps(messages, ensure_ascii=False))
+            return {"reply": "ok", "settings": [], "characters": [], "edits": None, "draw": None, "usage": {}}
+
+        att = object()
+        hooks = reflection.Hooks(
+            redraw=lambda v: ({}, []), check_cancel=lambda: None, set_phase=lambda p: None,
+            image_url=lambda a: "data:image/png;base64,AA", exposed=lambda: ["@画风", "@苏棠", "@苏棠/通勤装"],
+        )
+        with mock.patch.object(llm, "reflect_turn", side_effect=look):
+            reflection.run(base_history=[], first_reply="", brief=_draw("x"),
+                           nai_prompts={"base_prompt": "1girl", "draw_id": "abc234"},
+                           images=[att], rounds=1, hooks=hooks)
+        self.assertIn("这次绘图暴露给绘图AI的条目：@画风、@苏棠、@苏棠/通勤装", seen[0])
