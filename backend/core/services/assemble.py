@@ -88,6 +88,35 @@ def clean_answer(parsed: object) -> dict:
     }
 
 
+def as_answered(answer: dict) -> dict:
+    """
+    A cleaned answer written back in the shape the drawing model answers in
+    (drawing.txt): entries as a list, tags as comma-separated strings, empty
+    fields left out. What an edit is shown of the picture it continues, so
+    it can copy its own earlier answer rather than translate it again.
+    """
+    entries = []
+    for key, e in (answer.get("entries") or {}).items():
+        item: dict = {"key": key, "use": bool(e.get("use", True))}
+        for f in ("add_positive", "remove_positive", "add_negative", "remove_negative"):
+            if e.get(f):
+                item[f] = ", ".join(e[f])
+        if e.get("add_prose"):
+            item["add_prose"] = e["add_prose"]
+        removed = e.get("remove_prose")
+        if isinstance(removed, list) and removed:
+            item["remove_prose"] = " ".join(removed)
+        entries.append(item)
+    return {
+        "entries": entries,
+        "positive": ", ".join(answer.get("positive") or []),
+        "negative": ", ".join(answer.get("negative") or []),
+        "prose": answer.get("prose") or "",
+        "subjects": answer.get("subjects") or [],
+        "size": answer.get("size") or "",
+    }
+
+
 #: what a model may write for "no" when a boolean comes back as a word
 _NO = frozenset({"false", "no", "n", "0", "off"})
 

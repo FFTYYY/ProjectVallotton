@@ -777,6 +777,12 @@ class DrawContext:
     seed: int | None = None
     source_prompts: dict | None = None
     same_drawing: bool = False
+    #: the picture continued, as its drawing was made: {description, answer}.
+    #: An edit is drawn as a change to that answer rather than translated
+    #: afresh -- the drawing model does not answer the same description the
+    #: same way twice, and every tag it reshuffled moved a part of the
+    #: picture nobody asked to change.
+    previous: dict | None = None
 
 
 def _prompts_and_paint(message: Message, spec: dict, ctx: DrawContext) -> tuple[dict, list]:
@@ -795,6 +801,7 @@ def _prompts_and_paint(message: Message, spec: dict, ctx: DrawContext) -> tuple[
     draw = llm.draw(
         spec.get("description") or "", ctx.exposure.entries,
         text=spec.get("text") or "", size=spec.get("size") or "",
+        previous=ctx.previous,
         on_retry=on_retry, on_lookup=on_lookup,
     )
     _check_cancel(message.id)
@@ -1101,7 +1108,10 @@ def _draw_context(conversation: Conversation, message: Message, spec: dict, over
     exposure = library.resolve_exposure(conversation, spec.get("expose") or [], inherited=inherited,
                                         overlay=overlay, staged=staged)
     follow = source or latest_drawing(conversation, message.seq)
+    made = source.prompt if source is not None and isinstance(source.prompt, dict) else {}
     return DrawContext(
+        previous=({"description": made.get("description") or "", "answer": made["answer"]}
+                  if isinstance(made.get("answer"), dict) else None),
         exposure=exposure,
         seed=main_seed(follow),
         # the words of a settled drawing, for the same-words check; a round

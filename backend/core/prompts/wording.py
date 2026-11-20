@@ -56,6 +56,11 @@ DRAW_DESCRIPTION_HEADING = "【主要描述】"
 DRAW_TEXT_HEADING = "【要画进画面的文字】"
 DRAW_SIZE_HEADING = "【画幅】"
 DRAW_ENTRIES_HEADING = "【暴露的条目】"
+#: Only when the picture continues an earlier one (an edit, or a reflection
+#: round repainting the picture it looked at): that picture's description,
+#: and the drawing model's own answer for it, in the shape it answers in.
+DRAW_PREVIOUS_DESCRIPTION_HEADING = "【上一张的主要描述】"
+DRAW_PREVIOUS_ANSWER_HEADING = "【上一张你的回答】"
 EXPOSURE_NONE = "（这一张没有暴露任何条目）"
 DRAW_NO_DESCRIPTION = "（主AI没有写描述，只暴露了条目）"
 

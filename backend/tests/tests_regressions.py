@@ -503,3 +503,55 @@ class AReflectionRoundSeesWhatThePictureExposed(TestCase):
                            nai_prompts={"base_prompt": "1girl", "draw_id": "abc234"},
                            images=[att], rounds=1, hooks=hooks)
         self.assertIn("这次绘图暴露给绘图AI的条目：@画风、@苏棠、@苏棠/通勤装", seen[0])
+
+
+# ------------------------------------------------------------------- edits
+class AnEditIsDrawnAsAChangeToThePictureItContinues(_Logged):
+    """An edit shows the drawing model the picture it continues -- that
+    picture's description and the answer it was drawn from -- so what the
+    request does not touch is copied rather than translated again. A new
+    picture is shown nothing of the kind."""
+
+    def setUp(self):
+        super().setUp()
+        self.conv = Conversation.objects.create(title="edit")
+
+    def test_the_edit_carries_the_previous_answer(self):
+        seen: list = []
+
+        def drawn(description, exposed, *, text="", size="", previous=None, on_retry=None, on_lookup=None):
+            seen.append(previous)
+            out = _drawn(description)
+            out["answer"] = {**out["answer"], "positive": [f"for {description}"]}
+            return out
+
+        def lead(messages, **kw):
+            first = Message.objects.filter(conversation=self.conv, role="assistant", status="done").first()
+            if first is None:
+                return _lead()
+            return _lead(draw={**_draw("the same, holding a cup"),
+                               "inherits": first.nai_prompts["draw_id"]})
+
+        with _Sync(), mock.patch.object(pipeline.llm, "lead_turn", side_effect=lead), \
+                mock.patch.object(pipeline.llm, "draw", side_effect=drawn), \
+                mock.patch.object(pipeline.novelai, "generate_one", return_value=(_png(), 7)):
+            for text in ("draw one", "give her a cup"):
+                r = self.c.post(f"/api/conversations/{self.conv.id}/messages", {"text": text, "n_images": "1"})
+                self.assertEqual(r.status_code, 201)
+        self.assertIsNone(seen[0])
+        self.assertEqual(seen[1]["description"], "a picture")
+        self.assertEqual(seen[1]["answer"]["positive"], ["for a picture"])
+
+    def test_the_drawing_message_shows_it_in_the_shape_it_answers_in(self):
+        from core.prompts import wording
+        from core.services import assemble
+
+        answer = assemble.clean_answer({
+            "entries": [{"key": "林晚", "use": True, "add_positive": "holding book, sitting",
+                         "remove_prose": "She stands."}],
+            "positive": "1girl, solo", "prose": "Sunlight from the left.", "size": "portrait"})
+        asked = llm.format_draw("new", [], previous={"description": "old", "answer": answer})
+        self.assertIn(wording.DRAW_PREVIOUS_DESCRIPTION_HEADING + "\nold", asked)
+        shown = json.loads(asked.split(wording.DRAW_PREVIOUS_ANSWER_HEADING + "\n", 1)[1].split("\n\n")[0])
+        self.assertEqual(assemble.clean_answer(shown), answer)
+        self.assertNotIn(wording.DRAW_PREVIOUS_ANSWER_HEADING, llm.format_draw("new", []))

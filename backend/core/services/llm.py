@@ -521,10 +521,18 @@ def reflect_turn(
 # the drawing model
 # --------------------------------------------------------------------------
 
-def format_draw(description: str, exposed: list[dict], *, text: str = "", size: str = "") -> str:
+def format_draw(description: str, exposed: list[dict], *, text: str = "", size: str = "",
+                previous: dict | None = None) -> str:
     """The drawing model's one message: the description, the text to render
-    and the size when the lead gave them, then the exposed entries in full."""
+    and the size when the lead gave them, then the exposed entries in full.
+    A picture that continues another is shown that one's description and the
+    answer it was drawn from (`previous`: {description, answer})."""
     blocks = [wording.DRAW_DESCRIPTION_HEADING + "\n" + (description.strip() or wording.DRAW_NO_DESCRIPTION)]
+    if previous and previous.get("answer"):
+        blocks.append(wording.DRAW_PREVIOUS_DESCRIPTION_HEADING + "\n"
+                      + ((previous.get("description") or "").strip() or wording.DRAW_NO_DESCRIPTION))
+        blocks.append(wording.DRAW_PREVIOUS_ANSWER_HEADING + "\n" + json.dumps(
+            assemble.as_answered(previous["answer"]), ensure_ascii=False, indent=1))
     if text:
         blocks.append(wording.DRAW_TEXT_HEADING + "\n" + text.strip())
     if size:
@@ -539,6 +547,7 @@ def draw(
     *,
     text: str = "",
     size: str = "",
+    previous: dict | None = None,
     on_retry: Callable[[str], None] | None = None,
     on_lookup: Callable[[int], None] | None = None,
 ) -> dict:
@@ -552,7 +561,7 @@ def draw(
     policy decides what to do. The script is not checked: NovelAI V5 reads
     natural language, Chinese included.
     """
-    asked = format_draw(description, exposed, text=text, size=size)
+    asked = format_draw(description, exposed, text=text, size=size, previous=previous)
     parsed, usage = _ask(
         prompts.drawing(),
         [{"role": "user", "content": asked}],

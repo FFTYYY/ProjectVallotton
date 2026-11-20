@@ -488,7 +488,7 @@ class OrdinaryTurnRetriesTests(TestCase):
                 raise llm.ModelError("deepseek returned empty content")
             return LEAD_RESULT
 
-        def draw(description, exposed, *, text="", size="", on_retry=None, on_lookup=None):
+        def draw(description, exposed, *, text="", size="", previous=None, on_retry=None, on_lookup=None):
             calls["draw"] += 1
             if calls["draw"] <= draw_failures:
                 raise llm.ModelError("drawing model returned an empty prompt")
@@ -1019,7 +1019,7 @@ class ReflectionThroughThePipelineTests(TestCase):
             seen["n"] += 1
             return {**v, "usage": {}}
 
-        def drawn(description, exposed, *, text="", size="", on_retry=None, on_lookup=None):
+        def drawn(description, exposed, *, text="", size="", previous=None, on_retry=None, on_lookup=None):
             return _drawn(description)
 
         with _sync_jobs(), mock.patch.object(
