@@ -647,7 +647,7 @@ def _paint(message: Message, nai_prompts: dict, seed: int | None = None) -> int:
     )
     tier = nai_prompts.get("tier") or gensettings.DEFAULTS["quality"]
     resolved_refs, had_missing_refs = precise_ref.resolve_for_novelai(
-        nai_prompts.get("precise_refs")
+        None if tier == "low" else nai_prompts.get("precise_refs")
     )
     if had_missing_refs:
         raw = Message.objects.filter(id=message.id).values_list("model_raw", flat=True).first()

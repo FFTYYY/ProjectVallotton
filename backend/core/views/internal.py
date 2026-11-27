@@ -115,6 +115,26 @@ def _parse_bool(raw) -> bool | None:
     return str(raw).strip().lower() in ("1", "true", "yes", "on")
 
 
+def _asked_settings(body: dict) -> dict:
+    """
+    The generation settings a caller names, each only if it is one the app
+    offers. A field left out -- or a value the app does not have, such as a
+    quality tier it never heard of -- is not a change: the conversation keeps
+    what it is set to. So a caller written before these fields existed gets
+    exactly what it always got.
+    """
+    asked: dict = {}
+    if body.get("quality") in gensettings.QUALITY_TIERS:
+        asked["quality"] = body["quality"]
+    rounds = body.get("reflection_rounds")
+    if isinstance(rounds, int) and not isinstance(rounds, bool):
+        asked["reflection_rounds"] = rounds  # clean() keeps it in range
+    asked_precise = _parse_bool(body.get("precise_ref"))
+    if asked_precise is not None:
+        asked["precise_ref"] = asked_precise
+    return asked
+
+
 @csrf_exempt
 @mcp_token_required
 @require_POST
@@ -157,7 +177,7 @@ def chat(request):
     if conv is None:
         conv = Conversation.objects.create(title=ui_text.MCP_CONVERSATION_TITLE, source="mcp")
 
-    asked_precise = _parse_bool(body.get("precise_ref"))
+    asked = _asked_settings(body)
 
     with transaction.atomic():
         locked = Conversation.objects.select_for_update().get(id=conv.id)
@@ -169,9 +189,10 @@ def chat(request):
         )
         # the conversation's own settings, as the web send uses them: a
         # conversation continued over MCP reflects and keeps references the
-        # way it does in the browser
-        stored = gensettings.of(locked)
-        use_precise = stored["precise_ref"] if asked_precise is None else asked_precise
+        # way it does in the browser. What the caller names is stored first,
+        # as moving the browser's right rail and then sending would.
+        stored = gensettings.merge(locked, asked) if asked else gensettings.of(locked)
+        use_precise = stored["precise_ref"]
         direct_refs = []
         for idx, (data, filename, mime, width, height, raw_obj) in enumerate(decoded):
             att = Attachment(
@@ -233,6 +254,14 @@ def chat(request):
             "reply": assistant.content,
             "nai_prompts": assistant.nai_prompts,
             "images": files,
+            # what this turn ran on, so a caller that named nothing can see
+            # what the conversation is set to
+            "settings": {
+                "n_images": n_images,
+                "quality": stored["quality"],
+                "reflection_rounds": stored["reflection_rounds"],
+                "precise_ref": stored["precise_ref"],
+            },
         }
     )
 
@@ -275,8 +304,9 @@ def generate(request):
         n_images = min(max(int(body.get("n_images") or 1), 1), settings.MAX_IMAGES_PER_REQUEST)
     except (TypeError, ValueError):
         n_images = 1
+    # mid unless named: what this always drew at
     quality = body.get("quality")
-    tier = quality if quality in ("mid", "high") else "mid"
+    tier = quality if quality in gensettings.QUALITY_TIERS else gensettings.DEFAULTS["quality"]
     raw_seed = body.get("seed")
     seed: int | None = None
     if raw_seed not in (None, ""):
@@ -339,7 +369,7 @@ def generate(request):
             status="done",
             content=f"[MCP generate]\nbase: {base_prompt}\nchars: "
             f"{[c['prompt'] for c in chars]}\nnegative: {nai_prompts['negative_prompt']}\n"
-            f"size: {size}, n: {n_images}{ref_summary}",
+            f"size: {size}, n: {n_images}, quality: {tier}{ref_summary}",
         )
         assistant = Message.objects.create(
             conversation=locked,
@@ -366,8 +396,8 @@ def generate(request):
         if obj:
             files.append(obj)
             seeds.append(att.seed)
-    resp_data: dict = {"ok": True, "images": files, "seeds": seeds, "size": size}
-    if planned_refs:
+    resp_data: dict = {"ok": True, "images": files, "seeds": seeds, "size": size, "quality": tier}
+    if planned_refs and tier != "low":
         resp_data["precise_refs"] = planned_refs
     return json_ok(resp_data)
 

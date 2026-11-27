@@ -21,8 +21,8 @@ Django 后端；MCP 会话在 Web 前端里同样可见（标记为 MCP 来源�
 
 | 工具 | 说明 |
 |------|------|
-| `chat` | 与瓦洛东完整对话。判断是否绘图任务 → 可能返回图片。支持 `conversation_id` 续聊、`image1..3` 参考图，以及 `precise_ref` 开关（+ 可选 `ref_mode1..3` / `ref_strength1..3`）启用 V5 精准参考 |
-| `generate_image` | 跳过对话编排，直接以三段式 prompt 调 NovelAI V5；支持 `ref_image1..3`（+ `ref_mode1..3` / `ref_strength1..3`）传 V5 精准参考图 |
+| `chat` | 与瓦洛东完整对话。判断是否绘图任务 → 可能返回图片。支持 `conversation_id` 续聊、`image1..3` 参考图；可选 `quality`、`reflection_rounds`、`precise_ref`（+ `ref_mode1..3` / `ref_strength1..3`），省略则用对话现有的设置，给了会存进对话 |
+| `generate_image` | 跳过对话编排，直接以三段式 prompt 调 NovelAI；可选 `quality`（默认 mid）、`seed` 以及 `ref_image1..3`（+ `ref_mode1..3` / `ref_strength1..3`）传 V5 精准参考图 |
 | `quota` | NovelAI 订阅/用量 + Grok 本地累计花费 |
 
 注意：`chat` 是同步阻塞调用，绘图任务可能耗时 1–5 分钟，客户端请配置足够的超时。

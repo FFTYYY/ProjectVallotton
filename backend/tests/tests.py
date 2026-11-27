@@ -1519,6 +1519,66 @@ class InternalApiTests(TestCase):
         self.assertTrue(data["ok"])
         self.assertEqual(len(data["images"]), 2)
         self.assertEqual(Attachment.objects.filter(kind="generated").count(), 2)
+        # no quality named: mid, what it always drew at
+        self.assertEqual(data["quality"], "mid")
+        self.assertEqual((Message.objects.get(role="assistant").nai_prompts or {})["tier"], "mid")
+
+    def _chat(self, **body):
+        with _Drawn():
+            return Client().post(
+                "/api/internal/chat",
+                json.dumps({"message": "画一个女孩", **body}),
+                content_type="application/json",
+                headers=self._headers(),
+            ).json()
+
+    def test_a_chat_that_names_no_settings_runs_as_it_always_did(self):
+        """A caller written before quality and reflection_rounds existed."""
+        data = self._chat()
+        conv = Conversation.objects.get(id=data["conversation_id"])
+        turn = conv.messages.get(role="assistant")
+        self.assertFalse(conv.gen_settings)  # nothing stored
+        self.assertEqual((turn.force_reflection_rounds, (turn.nai_prompts or {})["tier"]), (1, "mid"))
+        self.assertEqual(
+            data["settings"],
+            {"n_images": 1, "quality": "mid", "reflection_rounds": 1, "precise_ref": False},
+        )
+
+    def test_settings_a_chat_names_are_stored_on_its_conversation(self):
+        data = self._chat(quality="high", reflection_rounds=0)
+        conv = Conversation.objects.get(id=data["conversation_id"])
+        turn = conv.messages.get(role="assistant")
+        self.assertEqual((turn.force_reflection_rounds, (turn.nai_prompts or {})["tier"]), (0, "high"))
+        self.assertEqual(data["settings"]["quality"], "high")
+        # the next turn, naming nothing, carries on under them, as the browser would
+        again = self._chat(conversation_id=str(conv.id))
+        turn = conv.messages.filter(role="assistant").order_by("-seq").first()
+        assert turn is not None
+        self.assertEqual((turn.force_reflection_rounds, (turn.nai_prompts or {})["tier"]), (0, "high"))
+        self.assertEqual(
+            again["settings"],
+            {"n_images": 1, "quality": "high", "reflection_rounds": 0, "precise_ref": False},
+        )
+
+    def test_a_value_the_app_does_not_offer_changes_nothing(self):
+        data = self._chat(quality="high")
+        conv_id = data["conversation_id"]
+        again = self._chat(conversation_id=conv_id, quality="ultra", reflection_rounds="3")
+        self.assertEqual(
+            again["settings"],
+            {"n_images": 1, "quality": "high", "reflection_rounds": 1, "precise_ref": False},
+        )
+
+    def test_a_direct_picture_draws_at_the_quality_named(self):
+        with mock.patch.object(pipeline.novelai, "generate_one", return_value=(_png_bytes(), 5)):
+            data = Client().post(
+                "/api/internal/generate",
+                json.dumps({"base_prompt": "1girl", "quality": "high"}),
+                content_type="application/json",
+                headers=self._headers(),
+            ).json()
+        self.assertEqual(data["quality"], "high")
+        self.assertEqual((Message.objects.get(role="assistant").nai_prompts or {})["tier"], "high")
 
 
 @override_settings(**TEST_CREDS)

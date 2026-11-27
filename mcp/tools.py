@@ -36,6 +36,15 @@ FILE_SCHEMA = {
     },
 }
 
+#: The three quality tiers as a caller has to weigh them: which model, which
+#: size, and what each picture costs on an Opus account (measured; see the
+#: backend's services/novelai.py).
+_QUALITY_TIERS = (
+    "low：NovelAI V4.5，普通尺寸（竖图 832×1216、横图 1216×832、方图 1024×1024），Opus 会员不扣额度；"
+    "mid：NovelAI V5，普通尺寸，Opus 会员每张占一次 V5 的免费额度；"
+    "high：NovelAI V5，大尺寸（竖图 1024×1536、横图 1536×1024、方图 1472×1472），每张约消耗 45 Anlas。"
+)
+
 _IMAGE_FILE_OUT = {
     "type": "object",
     "description": "生成的图片（PNG，base64）",
@@ -77,9 +86,10 @@ TOOLS = [
         "description": (
             "【Vallotton 绘图应用】向驻场 AI 绘师瓦洛东发送一条消息。她会判断这是否是绘图请求："
             "是则调用 NovelAI 生成图片并随文字回复一起返回；否则只返回文字回复。"
-            "可附带最多 3 张参考图；默认仅给主 AI 看图理解；将 precise_ref 设为 true 时还会启用 NovelAI V5 精准参考"
+            "可附带最多 3 张参考图（参考图直接交给瓦洛东看，用来理解你要什么）；将 precise_ref 设为 true 时还会启用 NovelAI V5 精准参考"
             "（每张参考图额外消耗 5 Anlas，不算进 Opus 免费额度）。"
             "传入上一次返回的 conversation_id 可以延续同一对话上下文（追问、修改上一张图等）。"
+            "画质（quality）、反思轮数（reflection_rounds）和精准参考（precise_ref）可以按需指定；省略则沿用这个对话的设置。"
         ),
         "inputSchema": {
             "type": "object",
@@ -96,12 +106,31 @@ TOOLS = [
                     "maximum": 4,
                     "description": "这一轮如果画图，生成几张，默认 1。张数由调用方决定，瓦洛东不会自己改。",
                 },
+                "quality": {
+                    "type": "string",
+                    "enum": ["low", "mid", "high"],
+                    "description": (
+                        "（可选）画质，三档。" + _QUALITY_TIERS
+                        + "省略则用这个对话现有的设置，新对话是 mid。给了会存进这个对话："
+                        "之后不传这个参数的轮次也沿用它，网页上打开这个对话也能看到。"
+                    ),
+                },
+                "reflection_rounds": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": (
+                        "（可选）反思轮数：每次画完，瓦洛东自己看图，判断能不能交给用户；不满意就改写画面再重画。"
+                        "这个数是最多看几轮，0 表示不反思、画完直接返回。每重画一次，都要多等一次出图的时间，"
+                        "也多消耗一次出图额度（按 quality 那一档算）。上限由服务器设置（默认 10），超过按上限算。"
+                        "省略则用这个对话现有的设置，新对话是 1。给了会存进这个对话：之后不传这个参数的轮次也沿用它。"
+                    ),
+                },
                 "precise_ref": {
                     "type": "boolean",
                     "description": (
-                        "（可选）是否开启 NovelAI V5 精准参考（每张参考图额外消耗 5 Anlas）。"
-                        "新对话默认关闭；续聊省略时沿用该对话设置。开启后，资料库绑定参考图与本轮传入的 image1..3 "
-                        "会自动作为 V5 精准参考发送。"
+                        "（可选）是否开启 NovelAI V5 精准参考（每张参考图额外消耗 5 Anlas，低画质自动跳过）。"
+                        "新对话默认关闭；续聊省略时沿用该对话设置，给了会存进这个对话。开启后，资料库绑定参考图与本轮传入的 image1..3 "
+                        "会自动作为 V5 精准参考发送，且反思重画每轮自动携带。"
                     ),
                 },
                 "image1": FILE_SCHEMA,
@@ -127,6 +156,10 @@ TOOLS = [
                     "type": "object",
                     "description": "绘图任务时实际使用的 NovelAI prompts。",
                 },
+                "settings": {
+                    "type": "object",
+                    "description": "这一轮实际用的生成设置：n_images、quality、reflection_rounds、precise_ref。",
+                },
             },
         },
     },
@@ -134,9 +167,10 @@ TOOLS = [
         "name": "generate_image",
         "display_name": "Vallotton·直接生图",
         "description": (
-            "【Vallotton 绘图应用】跳过对话编排，直接以 NovelAI V5 的三段式 prompt 生成图片。"
+            "【Vallotton 绘图应用】跳过对话编排，直接以 NovelAI 的三段式 prompt 生成图片"
+            "（默认 NovelAI V5，模型和尺寸见 quality）。"
             "prompt 使用 danbooru 风格英文标签，逗号分隔。支持通过 ref_image1..3 传入最多 3 张 V5 精准参考图"
-            "（角色/服装/画风，每张额外消耗 5 Anlas）。"
+            "（角色/服装/画风，每张额外消耗 5 Anlas，仅在 mid/high 画质生效）。"
         ),
         "inputSchema": {
             "type": "object",
@@ -161,7 +195,7 @@ TOOLS = [
                 "size": {
                     "type": "string",
                     "enum": ["portrait", "landscape", "square"],
-                    "description": "画幅，默认 portrait（832×1216）。",
+                    "description": "画幅，默认 portrait（竖图）。具体像素见 quality 的说明。",
                 },
                 "n_images": {
                     "type": "integer",
@@ -171,8 +205,8 @@ TOOLS = [
                 },
                 "quality": {
                     "type": "string",
-                    "enum": ["mid", "high"],
-                    "description": "画质档位：mid 为 V5 标准分辨率（默认），high 为 V5 大图（每张额外 45 Anlas）。",
+                    "enum": ["low", "mid", "high"],
+                    "description": "（可选）画质，三档。" + _QUALITY_TIERS + "默认 mid。",
                 },
                 "seed": {
                     "type": "integer",
@@ -196,6 +230,7 @@ TOOLS = [
                 "images": {"type": "array", "items": _IMAGE_FILE_OUT},
                 "seeds": {"type": "array", "items": {"type": "integer"}},
                 "size": {"type": "string"},
+                "quality": {"type": "string"},
                 "precise_refs": {"type": "array", "items": {"type": "object"}},
             },
         },
@@ -300,6 +335,10 @@ def _handle_chat(arguments: dict) -> dict:
     }
     if "precise_ref" in arguments and arguments["precise_ref"] is not None:
         payload["precise_ref"] = bool(arguments["precise_ref"])
+    # only what the caller named: left out, the conversation keeps its settings
+    for key in ("quality", "reflection_rounds"):
+        if arguments.get(key) is not None:
+            payload[key] = arguments[key]
     conv_id = arguments.get("conversation_id")
     if conv_id:
         payload["conversation_id"] = str(conv_id)
@@ -320,6 +359,8 @@ def _handle_chat(arguments: dict) -> dict:
     }
     if data.get("nai_prompts"):
         result["nai_prompts"] = data["nai_prompts"]
+    if data.get("settings"):
+        result["settings"] = data["settings"]
     return {"ok": True, "result": result}
 
 
@@ -370,6 +411,7 @@ def _handle_generate(arguments: dict) -> dict:
         "images": data.get("images") or [],
         "seeds": data.get("seeds") or [],
         "size": data.get("size"),
+        "quality": data.get("quality"),
     }
     if data.get("precise_refs"):
         result["precise_refs"] = data["precise_refs"]
