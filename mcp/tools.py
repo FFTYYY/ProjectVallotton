@@ -47,6 +47,29 @@ _IMAGE_FILE_OUT = {
 }
 
 
+_PRECISE_REF_MODE_SCHEMA = {
+    "type": "string",
+    "enum": [
+        "character_mainoutfit",
+        "character",
+        "costume",
+        "style",
+        "character&style",
+        "character&style_anyoutfit",
+    ],
+    "description": (
+        "V5 精准参考模式：character_mainoutfit（角色+常服，默认）、character（仅角色，换装/OC+IP防串衣）、"
+        "costume（服装参考）、style（画风/场景参考）、character&style（角色+画风）。"
+    ),
+}
+
+_PRECISE_REF_STRENGTH_SCHEMA = {
+    "type": "number",
+    "minimum": -5.0,
+    "maximum": 5.0,
+    "description": "可选，参考强度；省略时按模式自动取推荐值（style=2.0、costume=1.5、其余=1.0）。",
+}
+
 TOOLS = [
     {
         "name": "chat",
@@ -54,7 +77,8 @@ TOOLS = [
         "description": (
             "【Vallotton 绘图应用】向驻场 AI 绘师瓦洛东发送一条消息。她会判断这是否是绘图请求："
             "是则调用 NovelAI 生成图片并随文字回复一起返回；否则只返回文字回复。"
-            "可附带最多 3 张参考图（参考图会被转述为文字提示词，永不做图生图）。"
+            "可附带最多 3 张参考图；默认仅给主 AI 看图理解；将 precise_ref 设为 true 时还会启用 NovelAI V5 精准参考"
+            "（每张参考图额外消耗 5 Anlas，不算进 Opus 免费额度）。"
             "传入上一次返回的 conversation_id 可以延续同一对话上下文（追问、修改上一张图等）。"
         ),
         "inputSchema": {
@@ -72,9 +96,23 @@ TOOLS = [
                     "maximum": 4,
                     "description": "这一轮如果画图，生成几张，默认 1。张数由调用方决定，瓦洛东不会自己改。",
                 },
+                "precise_ref": {
+                    "type": "boolean",
+                    "description": (
+                        "（可选）是否开启 NovelAI V5 精准参考（每张参考图额外消耗 5 Anlas）。"
+                        "新对话默认关闭；续聊省略时沿用该对话设置。开启后，资料库绑定参考图与本轮传入的 image1..3 "
+                        "会自动作为 V5 精准参考发送。"
+                    ),
+                },
                 "image1": FILE_SCHEMA,
                 "image2": FILE_SCHEMA,
                 "image3": FILE_SCHEMA,
+                "ref_mode1": _PRECISE_REF_MODE_SCHEMA,
+                "ref_mode2": _PRECISE_REF_MODE_SCHEMA,
+                "ref_mode3": _PRECISE_REF_MODE_SCHEMA,
+                "ref_strength1": _PRECISE_REF_STRENGTH_SCHEMA,
+                "ref_strength2": _PRECISE_REF_STRENGTH_SCHEMA,
+                "ref_strength3": _PRECISE_REF_STRENGTH_SCHEMA,
             },
         },
         "outputSchema": {
@@ -97,7 +135,8 @@ TOOLS = [
         "display_name": "Vallotton·直接生图",
         "description": (
             "【Vallotton 绘图应用】跳过对话编排，直接以 NovelAI V5 的三段式 prompt 生成图片。"
-            "prompt 使用 danbooru 风格英文标签，逗号分隔。适合已经有明确 prompt 的场景。"
+            "prompt 使用 danbooru 风格英文标签，逗号分隔。支持通过 ref_image1..3 传入最多 3 张 V5 精准参考图"
+            "（角色/服装/画风，每张额外消耗 5 Anlas）。"
         ),
         "inputSchema": {
             "type": "object",
@@ -130,6 +169,24 @@ TOOLS = [
                     "maximum": 4,
                     "description": "生成张数，默认 1。",
                 },
+                "quality": {
+                    "type": "string",
+                    "enum": ["mid", "high"],
+                    "description": "画质档位：mid 为 V5 标准分辨率（默认），high 为 V5 大图（每张额外 45 Anlas）。",
+                },
+                "seed": {
+                    "type": "integer",
+                    "description": "（可选）指定随机种子。",
+                },
+                "ref_image1": FILE_SCHEMA,
+                "ref_image2": FILE_SCHEMA,
+                "ref_image3": FILE_SCHEMA,
+                "ref_mode1": _PRECISE_REF_MODE_SCHEMA,
+                "ref_mode2": _PRECISE_REF_MODE_SCHEMA,
+                "ref_mode3": _PRECISE_REF_MODE_SCHEMA,
+                "ref_strength1": _PRECISE_REF_STRENGTH_SCHEMA,
+                "ref_strength2": _PRECISE_REF_STRENGTH_SCHEMA,
+                "ref_strength3": _PRECISE_REF_STRENGTH_SCHEMA,
             },
         },
         "outputSchema": {
@@ -139,6 +196,7 @@ TOOLS = [
                 "images": {"type": "array", "items": _IMAGE_FILE_OUT},
                 "seeds": {"type": "array", "items": {"type": "integer"}},
                 "size": {"type": "string"},
+                "precise_refs": {"type": "array", "items": {"type": "object"}},
             },
         },
     },
@@ -218,16 +276,20 @@ def dispatch(name: str, arguments: dict) -> dict:
 def _handle_chat(arguments: dict) -> dict:
     message = str(arguments.get("message") or "").strip()
     images = []
-    for key in ("image1", "image2", "image3"):
+    for idx in (1, 2, 3):
+        key = f"image{idx}"
         obj = arguments.get(key)
         if isinstance(obj, dict) and obj.get("data_base64"):
-            images.append(
-                {
-                    "filename": obj.get("filename") or f"{key}.png",
-                    "content_type": obj.get("content_type") or "image/png",
-                    "data_base64": obj["data_base64"],
-                }
-            )
+            item: dict = {
+                "filename": obj.get("filename") or f"{key}.png",
+                "content_type": obj.get("content_type") or "image/png",
+                "data_base64": obj["data_base64"],
+            }
+            if arguments.get(f"ref_mode{idx}"):
+                item["mode"] = str(arguments[f"ref_mode{idx}"])
+            if arguments.get(f"ref_strength{idx}") is not None:
+                item["strength"] = arguments[f"ref_strength{idx}"]
+            images.append(item)
     if not message and not images:
         return {"ok": False, "error": "message 与参考图至少要提供一个"}
 
@@ -236,6 +298,8 @@ def _handle_chat(arguments: dict) -> dict:
         "images": images,
         "n_images": arguments.get("n_images") or 1,
     }
+    if "precise_ref" in arguments and arguments["precise_ref"] is not None:
+        payload["precise_ref"] = bool(arguments["precise_ref"])
     conv_id = arguments.get("conversation_id")
     if conv_id:
         payload["conversation_id"] = str(conv_id)
@@ -264,7 +328,23 @@ def _handle_generate(arguments: dict) -> dict:
     if not base_prompt:
         return {"ok": False, "error": "base_prompt 不能为空"}
 
-    payload = {
+    precise_refs = []
+    for idx in (1, 2, 3):
+        key = f"ref_image{idx}"
+        obj = arguments.get(key)
+        if isinstance(obj, dict) and obj.get("data_base64"):
+            item: dict = {
+                "filename": obj.get("filename") or f"{key}.png",
+                "content_type": obj.get("content_type") or "image/png",
+                "data_base64": obj["data_base64"],
+            }
+            if arguments.get(f"ref_mode{idx}"):
+                item["mode"] = str(arguments[f"ref_mode{idx}"])
+            if arguments.get(f"ref_strength{idx}") is not None:
+                item["strength"] = arguments[f"ref_strength{idx}"]
+            precise_refs.append(item)
+
+    payload: dict = {
         "base_prompt": base_prompt,
         "character_prompts": [
             str(c) for c in (arguments.get("character_prompts") or []) if str(c).strip()
@@ -273,20 +353,27 @@ def _handle_generate(arguments: dict) -> dict:
         "size": arguments.get("size") or "portrait",
         "n_images": arguments.get("n_images") or 1,
     }
+    if arguments.get("quality"):
+        payload["quality"] = str(arguments["quality"])
+    if arguments.get("seed") is not None:
+        payload["seed"] = arguments["seed"]
+    if precise_refs:
+        payload["precise_refs"] = precise_refs
+
     resp = _backend("POST", "/api/internal/generate", payload)
     if not resp["ok"]:
         return {"ok": False, "error": resp["error"]}
     data = resp["data"]
     if not data.get("ok"):
         return {"ok": False, "error": data.get("error", "生成失败")}
-    return {
-        "ok": True,
-        "result": {
-            "images": data.get("images") or [],
-            "seeds": data.get("seeds") or [],
-            "size": data.get("size"),
-        },
+    result: dict = {
+        "images": data.get("images") or [],
+        "seeds": data.get("seeds") or [],
+        "size": data.get("size"),
     }
+    if data.get("precise_refs"):
+        result["precise_refs"] = data["precise_refs"]
+    return {"ok": True, "result": result}
 
 
 def _handle_frontend_url(_arguments: dict) -> dict:

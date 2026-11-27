@@ -10,7 +10,7 @@ from django.http import FileResponse, HttpResponse, HttpResponseNotModified
 from django.views.decorators.http import require_GET
 
 from core.http import api_login_required, json_err
-from core.models import Attachment
+from core.models import Attachment, ReferenceImage
 from core.services import imaging
 from core import ui_text
 
@@ -118,5 +118,41 @@ def media_thumb(request, att_id: uuid.UUID):
         # the row says there is one and the file is gone. Forget it and let the
         # next request make it again rather than 404 a picture that exists.
         Attachment.objects.filter(id=att.id).update(thumb="")
+        return original()
+    return resp
+
+
+@api_login_required
+@require_GET
+def ref_image(request, ref_id: uuid.UUID, filename: str):
+    """A library entry's reference image, at full size."""
+    del filename
+    ref = ReferenceImage.objects.filter(id=ref_id).first()
+    if not ref or not ref.file:
+        return json_err(ui_text.NO_FILE, status=404)
+    return _serve(request, ref, ref.file, ref.mime or "application/octet-stream") or (
+        json_err(ui_text.FILE_LOST, status=404)
+    )
+
+
+@api_login_required
+@require_GET
+def ref_image_thumb(request, ref_id: uuid.UUID):
+    """A small JPEG thumbnail of a library entry's reference image."""
+    ref = ReferenceImage.objects.filter(id=ref_id).first()
+    if not ref or not ref.file:
+        return json_err(ui_text.NO_FILE, status=404)
+
+    def original():
+        return _serve(request, ref, ref.file, ref.mime or "image/png") or json_err(
+            ui_text.FILE_LOST, status=404
+        )
+
+    if not imaging.make_thumbnail(ref, thumb_dir="ref_images/thumbs"):
+        return original()
+
+    resp = _serve(request, ref, ref.thumb, "image/jpeg", tag=f'"{ref.id}-t"')
+    if resp is None:
+        ReferenceImage.objects.filter(id=ref.id).update(thumb="")
         return original()
     return resp

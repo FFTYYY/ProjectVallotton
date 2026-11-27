@@ -12,11 +12,16 @@ last folder, an item dropped into a folder at the end of its kind.
 
 from __future__ import annotations
 
+import io
 import json
+import os
 import uuid
 
+from PIL import Image
+from django.conf import settings as django_settings
+from django.core.files.base import ContentFile
 from django.db import transaction
-from django.db.models import Max, Min
+from django.db.models import Max, Min, Prefetch
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
@@ -29,11 +34,13 @@ from core.http import (
 )
 from core.services import library, characters as characters_service, proposals
 from core.models import (
+    Attachment,
     Character,
     CharacterVariant,
     Conversation,
     Folder,
     LibraryProposal,
+    ReferenceImage,
     Setting,
 )
 from core import ui_text
@@ -61,9 +68,24 @@ def folder_to_dict(f: Folder, *, with_path: bool = False) -> dict:
     return data
 
 
+def ref_image_to_dict(ref: ReferenceImage | None) -> dict | None:
+    if not ref or not ref.file:
+        return None
+    basename = os.path.basename(ref.file.name or "ref.png")
+    return {
+        "id": str(ref.id),
+        "url": f"/api/ref-images/{ref.id}/{basename}",
+        "thumb_url": f"/api/ref-images/{ref.id}/thumb",
+        "width": ref.width,
+        "height": ref.height,
+    }
+
+
 def _entry_fields(obj) -> dict:
     """The fields every entry has: the tags, the prose, where it came from,
-    and whether a model still has to fill it from the note."""
+    whether a model still has to fill it from the note, and any bound reference
+    image."""
+    ref = obj.ref_image if getattr(obj, "ref_image_id", None) else None
     return {
         "positive": library.split_tags(obj.positive),
         "negative": library.split_tags(obj.negative),
@@ -72,6 +94,7 @@ def _entry_fields(obj) -> dict:
         # the note was edited and the tags have not been rewritten from it
         # yet (services/library_lines.py does that on the sweeper's clock)
         "lines_stale": obj.lines_stale,
+        "ref_image": ref_image_to_dict(ref),
     }
 
 
@@ -175,14 +198,18 @@ def inherited_library(folder: Folder | None) -> tuple[list[Setting], list[Charac
         return [], []
     chain = folder.ancestors()  # root-first
     ids = [f.id for f in chain]
-    settings = list(Setting.objects.filter(folder_id__in=ids, conversation__isnull=True))
+    settings = list(
+        Setting.objects.filter(folder_id__in=ids, conversation__isnull=True)
+        .select_related("ref_image")
+    )
     # a character with no variants can be seen and never switched on — see
     # core.services.characters. Repaired on the way past rather than guarded
     # at each entrance, so no caller has to know the rule.
     characters_service.repair_in(ids)
     characters = list(
         Character.objects.filter(folder_id__in=ids, conversation__isnull=True)
-        .prefetch_related("variants")
+        .select_related("ref_image")
+        .prefetch_related(Prefetch("variants", queryset=CharacterVariant.objects.select_related("ref_image")))
     )
     order: dict[uuid.UUID | None, int] = {fid: i for i, fid in enumerate(ids)}
     settings.sort(key=lambda s: (order.get(s.folder_id, 0), s.position, s.created_at))
@@ -477,9 +504,13 @@ def folder_library(request, folder_id: uuid.UUID):
         return json_err(ui_text.NO_FOLDER, status=404)
     # the project's own entries: a conversation's own entry carries the folder
     # it was written in, and is not the project's to show or edit
-    own_settings = list(folder.settings.filter(conversation__isnull=True))
+    own_settings = list(folder.settings.filter(conversation__isnull=True).select_related("ref_image"))
     characters_service.repair_in([folder.id])
-    own_characters = list(folder.characters.filter(conversation__isnull=True).prefetch_related("variants"))
+    own_characters = list(
+        folder.characters.filter(conversation__isnull=True)
+        .select_related("ref_image")
+        .prefetch_related(Prefetch("variants", queryset=CharacterVariant.objects.select_related("ref_image")))
+    )
     inh_settings, inh_characters = inherited_library(folder.parent)
     return json_ok(
         {
@@ -1064,3 +1095,114 @@ def set_conversation_folder(request, conv_id: uuid.UUID):
     conv.save(update_fields=["folder", "updated_at"])
     library.rehome(conv)
     return json_ok(conversation_to_dict(conv))
+
+
+# ---------------------------------------------------------------- entry ref images
+
+
+def _create_ref_from_upload(upload) -> ReferenceImage | str:
+    data = upload.read()
+    upload.seek(0)
+    if len(data) > django_settings.MAX_UPLOAD_IMAGE_BYTES:
+        return ui_text.IMAGE_TOO_BIG.format(mb=django_settings.MAX_UPLOAD_IMAGE_BYTES // (1024 * 1024))
+    try:
+        img = Image.open(io.BytesIO(data))
+        img.verify()
+        fmt = (img.format or "").lower()
+        img2 = Image.open(io.BytesIO(data))
+        width, height = img2.size
+    except Exception:  # noqa: BLE001
+        return ui_text.NOT_AN_IMAGE
+    if fmt not in ("png", "jpeg", "webp", "gif", "bmp"):
+        return ui_text.UNSUPPORTED_IMAGE_FORMAT.format(fmt=fmt or "?")
+    mime = f"image/{'jpeg' if fmt == 'jpeg' else fmt}"
+    ext = "jpg" if fmt == "jpeg" else fmt
+    ref = ReferenceImage(mime=mime, width=width, height=height, size_bytes=len(data))
+    ref.file.save(f"ref.{ext}", ContentFile(data), save=True)
+    return ref
+
+
+def _create_ref_from_attachment(att: Attachment) -> ReferenceImage | str:
+    if not att.file:
+        return ui_text.FILE_LOST
+    try:
+        with att.file.open("rb") as fh:
+            data = fh.read()
+    except FileNotFoundError:
+        return ui_text.FILE_LOST
+    ext = os.path.splitext(att.file.name or "")[1].lstrip(".").lower() or "png"
+    ref = ReferenceImage(
+        mime=att.mime or "image/png",
+        width=att.width,
+        height=att.height,
+        size_bytes=len(data),
+    )
+    ref.file.save(f"ref.{ext}", ContentFile(data), save=True)
+    return ref
+
+
+def _handle_entry_ref_image(request, entry, serialize):
+    if request.method == "DELETE":
+        if entry.ref_image_id is not None:
+            entry.ref_image = None
+            entry.save(update_fields=["ref_image", "updated_at"])
+        return json_ok(serialize(entry))
+
+    upload = request.FILES.get("image")
+    if upload is not None:
+        made = _create_ref_from_upload(upload)
+        if isinstance(made, str):
+            return json_err(made)
+    else:
+        body = _body(request)
+        if body is None:
+            return json_err(ui_text.BAD_JSON)
+        raw_att_id = body.get("attachment_id")
+        if not raw_att_id:
+            return json_err(ui_text.IMAGE_REQUIRED)
+        try:
+            att_id = uuid.UUID(str(raw_att_id))
+        except ValueError:
+            return json_err(ui_text.BAD_ATTACHMENT_ID)
+        att = Attachment.objects.filter(id=att_id).first()
+        if not att:
+            return json_err(ui_text.NO_ATTACHMENT, status=404)
+        made = _create_ref_from_attachment(att)
+        if isinstance(made, str):
+            return json_err(made, status=404)
+
+    entry.ref_image = made
+    entry.save(update_fields=["ref_image", "updated_at"])
+    return json_ok(serialize(entry))
+
+
+@api_login_required
+@require_http_methods(["POST", "DELETE"])
+def setting_ref_image(request, setting_id: uuid.UUID):
+    s = Setting.objects.select_related("ref_image").filter(id=setting_id).first()
+    if not s:
+        return json_err(ui_text.NO_SETTING, status=404)
+    return _handle_entry_ref_image(request, s, setting_to_dict)
+
+
+@api_login_required
+@require_http_methods(["POST", "DELETE"])
+def character_ref_image(request, character_id: uuid.UUID):
+    c = (
+        Character.objects.select_related("ref_image")
+        .prefetch_related(Prefetch("variants", queryset=CharacterVariant.objects.select_related("ref_image")))
+        .filter(id=character_id)
+        .first()
+    )
+    if not c:
+        return json_err(ui_text.NO_CHARACTER, status=404)
+    return _handle_entry_ref_image(request, c, character_to_dict)
+
+
+@api_login_required
+@require_http_methods(["POST", "DELETE"])
+def variant_ref_image(request, variant_id: uuid.UUID):
+    v = CharacterVariant.objects.select_related("ref_image").filter(id=variant_id).first()
+    if not v:
+        return json_err(ui_text.NO_VARIANT, status=404)
+    return _handle_entry_ref_image(request, v, variant_to_dict)

@@ -349,8 +349,29 @@ export const en: UiText = {
   continuousCount: "Continuous pictures",
   stickyRefs: "Sticky references",
   stickyRefsChip: (n: number) => (n > 0 ? `Sticky refs ${n}` : "Sticky refs"),
+  preciseRef: "Precise reference",
+  preciseRefChip: (n: number) => (n > 0 ? `Precise ref ${n}` : "Precise ref"),
   continuousChip: (n: number) => `Continuous ${n}`,
   reflectionChip: (n: number) => `Reflect ${n}`,
+
+  // ---------------------------------------------------------------- precise reference images
+  refImage: "Reference image",
+  uploadRefImage: "Upload reference",
+  replaceRefImage: "Replace",
+  removeRefImage: "Remove reference",
+  setAsEntryRef: "Set as entry reference",
+  setAsEntryRefTitle: "Bind this picture to a library entry for precise reference",
+  setAsEntryRefSuccess: (name: string) => `Set as reference for “${name}”`,
+  noEntriesForRef: "No library entries are in reach for this conversation yet.",
+  preciseRefsTitle: (n: number, anlas: number) => `V5 precise references · ${n} (+${anlas} Anlas)`,
+  preciseRefComposite: "Composite",
+  preciseRefModes: {
+    character_mainoutfit: "Character + outfit",
+    character: "Character only",
+    costume: "Outfit",
+    style: "Style / scene",
+    "character&style": "Character + style",
+  },
 
   // ---------------------------------------------------------------- the lightbox
   prev: "Previous",

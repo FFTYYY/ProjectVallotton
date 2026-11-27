@@ -38,6 +38,7 @@ export interface GenValues {
   continuousRounds: number;
   continuousPhraseId: string | null;
   stickyRefs: boolean;
+  preciseRef: boolean;
 }
 
 interface Props {
@@ -72,6 +73,10 @@ export function GenerationControls({ values, onChange, showPhrases = true }: Pro
       <StickyRefs
         value={values.stickyRefs}
         onChange={(on) => onChange({ stickyRefs: on })}
+      />
+      <PreciseRef
+        value={values.preciseRef}
+        onChange={(on) => onChange({ preciseRef: on })}
       />
     </>
   );
@@ -270,6 +275,29 @@ function StickyRefs({
         role="switch"
         aria-checked={value}
         aria-label={t.stickyRefs}
+        className={`toggle ${value ? "on" : ""}`}
+        onClick={() => onChange(!value)}
+      >
+        <span />
+      </button>
+    </div>
+  );
+}
+
+function PreciseRef({
+  value,
+  onChange,
+}: {
+  value: boolean;
+  onChange: (on: boolean) => void;
+}) {
+  return (
+    <div className="setting-row">
+      <div className="setting-label">{t.preciseRef}</div>
+      <button
+        role="switch"
+        aria-checked={value}
+        aria-label={t.preciseRef}
         className={`toggle ${value ? "on" : ""}`}
         onClick={() => onChange(!value)}
       >

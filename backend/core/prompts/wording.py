@@ -50,6 +50,8 @@ ENTRY_FROM_LEAD = "你在绘图{id}那一轮写的"
 #: written in a turn that drew nothing
 ENTRY_FROM_LEAD_NO_DRAW = "你写的"
 ENTRY_FROM_USER = "用户建的"
+#: appended beside origin when the entry carries a visual reference image
+ENTRY_HAS_REF_IMAGE = "含参考图"
 #: The drawing model's message (llm.format_draw): the lead's description,
 #: the text to render, the size, then the exposed entries.
 DRAW_DESCRIPTION_HEADING = "【主要描述】"

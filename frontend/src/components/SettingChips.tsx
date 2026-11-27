@@ -1,9 +1,10 @@
 import { usePhrases } from "../store/phrases";
 import { useChat } from "../store/chat";
+import { useProjects } from "../store/projects";
 import { useGen } from "../store/settings";
 import { useUi } from "../store/ui";
 
-import { PinIcon, ReflectIcon, RepeatIcon } from "./Icons";
+import { PinIcon, RefImageIcon, ReflectIcon, RepeatIcon } from "./Icons";
 import { t } from "../uiText";
 
 /**
@@ -37,10 +38,11 @@ import { t } from "../uiText";
  * the server would happily have run one.
  */
 function useChips() {
-  const { reflectionRounds, continuousRounds, stickyRefs } = useGen();
+  const { reflectionRounds, continuousRounds, stickyRefs, preciseRef } = useGen();
   const hasPhrase = usePhrases((s) => s.phrases.length > 0);
   return {
     sticky: stickyRefs,
+    preciseRef,
     reflection: reflectionRounds,
     continuous: continuousRounds > 1 && hasPhrase ? continuousRounds : 0,
   };
@@ -48,7 +50,7 @@ function useChips() {
 
 export function SettingChips({ convId }: { convId?: string }) {
   const setRightOpen = useUi((s) => s.setRightOpen);
-  const { sticky: stickyRefs, reflection: reflectionRounds, continuous } = useChips();
+  const { sticky: stickyRefs, preciseRef, reflection: reflectionRounds, continuous } = useChips();
   const pinned = useChat((s) =>
     convId
       ? (s.messages[convId] ?? []).reduce(
@@ -57,10 +59,31 @@ export function SettingChips({ convId }: { convId?: string }) {
         )
       : 0,
   );
-
+  const boundRefs = useProjects((s) => {
+    const sel = convId ? s.selection[convId] : undefined;
+    if (!sel) return 0;
+    let count = 0;
+    for (const st of sel.settings) {
+      if (st.selected && st.ref_image) count += 1;
+    }
+    for (const ch of sel.characters) {
+      if (!ch.selected) continue;
+      if (ch.ref_image) count += 1;
+      for (const v of ch.variants) {
+        if (v.selected && v.ref_image) count += 1;
+      }
+    }
+    return count;
+  });
 
   return (
     <>
+      {preciseRef && (
+        <button className="selection-chip precise-ref" onClick={() => setRightOpen(true)}>
+          <RefImageIcon size={12} />
+          {t.preciseRefChip(boundRefs)}
+        </button>
+      )}
       {stickyRefs && (
         <button className="selection-chip sticky" onClick={() => setRightOpen(true)}>
           <PinIcon size={12} />
@@ -85,6 +108,6 @@ export function SettingChips({ convId }: { convId?: string }) {
 
 /** Whether any of them would render, so a caller can skip the empty row. */
 export function useHasSettingChips(): boolean {
-  const { sticky, reflection, continuous } = useChips();
-  return sticky || reflection > 0 || continuous > 0;
+  const { sticky, preciseRef, reflection, continuous } = useChips();
+  return sticky || preciseRef || reflection > 0 || continuous > 0;
 }

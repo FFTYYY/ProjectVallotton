@@ -4,12 +4,14 @@ import { useNavigate } from "react-router-dom";
 import type {
   Conversation,
   EntryPatch,
+  RefImage,
   SelectionPayload,
 } from "../api/types";
 import { joinTags, originOf, sameTags, splitTags } from "../lib/entries";
 import { describeCharacter, describeEntry } from "../lib/library";
 import { STALE_POLL_MS, anyStale, staleHint } from "../lib/linesStale";
 import { Collapse } from "./Collapse";
+import { EntryRefImage } from "./EntryRefImage";
 import { GenerationControls } from "./GenerationControls";
 import { NewPhraseButton, PhraseList } from "./PhraseList";
 import { Tooltip } from "./Tooltip";
@@ -28,6 +30,7 @@ import {
   EditIcon,
   FolderUpIcon,
   PanelRightIcon,
+  RefImageIcon,
   SettingEntryIcon,
   SyncIcon,
   TrashIcon,
@@ -181,6 +184,11 @@ function CharacterRow({
         <button className="sel-row" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
           <CharacterIcon size={13} />
           <span className="sel-name">{character.name}</span>
+          {(character.ref_image || character.variants.some((v) => v.ref_image)) && (
+            <span className="sel-ref-mark" title={t.refImage}>
+              <RefImageIcon size={11} />
+            </span>
+          )}
           <OriginMark entry={character} />
           {(character.lines_stale || character.variants.some((v) => v.lines_stale)) && (
             <span className="sel-stale" role="img" aria-label={staleHint()} title={staleHint()}><SyncIcon size={12} /></span>
@@ -241,6 +249,7 @@ function OwnEntry({
     positive: string[];
     negative: string[];
     prose: string;
+    ref_image?: RefImage | null;
   };
   row: (actions: ReactNode) => ReactNode;
 }) {
@@ -362,6 +371,13 @@ function OwnEntry({
             aria-label={t.prose}
             onChange={(e) => edit({ prose: e.target.value })}
           />
+          <EntryRefImage
+            kind={kind}
+            id={entry.id}
+            refImage={entry.ref_image}
+            convId={conv.id}
+            compact
+          />
           <div className="sel-own-actions">
             <button className="icon-btn" aria-label={t.save} title={t.save} onClick={() => void save()}>
               <CheckIcon size={14} />
@@ -418,6 +434,11 @@ function LibrarySection({ conv }: { conv: Conversation }) {
         >
           <SettingEntryIcon size={13} />
           <span className="sel-name">{s.title}</span>
+          {s.ref_image && (
+            <span className="sel-ref-mark" title={t.refImage}>
+              <RefImageIcon size={11} />
+            </span>
+          )}
           <OriginMark entry={s} />
           {s.category && <span className="sel-sub">{s.category}</span>}
           {s.lines_stale && (
@@ -545,16 +566,16 @@ function SettingsSection() {
   // with Object.is, and a fresh object every render never compares equal
   const {
     nImages, quality, autoLibrary, reflectionRounds, continuousRounds,
-    continuousPhraseId, stickyRefs,
+    continuousPhraseId, stickyRefs, preciseRef,
   } = useGen();
   const apply = useSettings((s) => s.apply);
   const values = useMemo(
     () => ({
       nImages, quality, autoLibrary, reflectionRounds, continuousRounds,
-      continuousPhraseId, stickyRefs,
+      continuousPhraseId, stickyRefs, preciseRef,
     }),
     [nImages, quality, autoLibrary, reflectionRounds, continuousRounds,
-     continuousPhraseId, stickyRefs],
+     continuousPhraseId, stickyRefs, preciseRef],
   );
   return (
     <section className="rightbar-section">

@@ -38,6 +38,8 @@ import {
   Copy,
   Download,
   GitBranch,
+  Image as ImageLucide,
+  ImagePlus,
   Info,
   Menu,
   MoreHorizontal,
@@ -129,6 +131,10 @@ export const CheckIcon = wrap(Check);
 export const ReflectIcon = wrap(Eye);
 /** 常驻参考: the reference pictures stay in view */
 export const PinIcon = wrap(Pin);
+/** 精准参考: visual reference bound to a library entry */
+export const RefImageIcon = wrap(ImageLucide);
+/** bind a chat picture to a library entry as its visual reference */
+export const SetRefImageIcon = wrap(ImagePlus);
 /** continuous mode: the same instruction, sent again */
 export const RepeatIcon = wrap(Repeat);
 export const ArrowDownIcon = wrap(ArrowDown);

@@ -351,6 +351,8 @@
 }
 /* the note was edited and the tags are still being rewritten from it */
 .sel-stale { flex-shrink: 0; display: inline-flex; }
+.sel-ref-mark { flex-shrink: 0; display: inline-flex; color: var(--brass-deep); }
+.sel-row .sel-ref-mark svg { color: var(--brass-deep); }
 .sel-row .sel-stale svg { color: var(--accent); animation: spin 2.4s linear infinite; }
 @media (prefers-reduced-motion: reduce) { .sel-row .sel-stale svg { animation: none; } }
 /* the row and, on a conversation-layer entry, its controls at the end of it */

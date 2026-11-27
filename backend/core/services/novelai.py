@@ -362,6 +362,7 @@ def _build_payload(
     size: str,
     seed: int,
     tier: str = DEFAULT_TIER,
+    precise_refs: list[dict] | None = None,
 ) -> dict:
     band = tier_of(tier)
     sizes = band["sizes"]
@@ -381,47 +382,73 @@ def _build_payload(
             centers = [{"x": 0.5, "y": 0.5}]
         char_captions.append({"char_caption": item["prompt"], "centers": centers})
 
+    parameters: dict = {
+        "params_version": 3,
+        "width": width,
+        "height": height,
+        "scale": 5.0,
+        "sampler": "k_euler_ancestral",
+        "steps": 28,
+        "seed": seed,
+        "n_samples": 1,
+        "ucPreset": 0,
+        "qualityToggle": True,
+        "negative_prompt": negative,
+        "v4_prompt": {
+            "caption": {
+                "base_caption": base_prompt,
+                "char_captions": char_captions,
+            },
+            "use_coords": use_coords,
+            "use_order": True,
+        },
+        "v4_negative_prompt": {
+            "caption": {
+                "base_caption": negative,
+                # a character's own negative beside its caption: the
+                # entries say what each one must not be
+                "char_captions": [
+                    {"char_caption": str(item.get("negative") or ""), "centers": c["centers"]}
+                    for item, c in zip(character_prompts, char_captions)
+                ],
+            },
+            "legacy_uc": False,
+        },
+    }
+    if precise_refs:
+        parameters["director_reference_images"] = [r["image_b64"] for r in precise_refs]
+        parameters["director_reference_descriptions"] = [
+            {
+                "caption": {"base_caption": r["mode"], "char_captions": []},
+                "legacy_uc": False,
+            }
+            for r in precise_refs
+        ]
+        parameters["director_reference_information_extracted"] = [1.0 for _ in precise_refs]
+        parameters["director_reference_strength_values"] = [float(r["strength"]) for r in precise_refs]
+        parameters["director_reference_secondary_strength_values"] = [0.0 for _ in precise_refs]
+
     return {
         "input": base_prompt,
         "model": band["model"],
         "action": "generate",
-        "parameters": {
-            "params_version": 3,
-            "width": width,
-            "height": height,
-            "scale": 5.0,
-            "sampler": "k_euler_ancestral",
-            "steps": 28,
-            "seed": seed,
-            "n_samples": 1,
-            "ucPreset": 0,
-            "qualityToggle": True,
-            "negative_prompt": negative,
-            "v4_prompt": {
-                "caption": {
-                    "base_caption": base_prompt,
-                    "char_captions": char_captions,
-                },
-                "use_coords": use_coords,
-                "use_order": True,
-            },
-            "v4_negative_prompt": {
-                "caption": {
-                    "base_caption": negative,
-                    # a character's own negative beside its caption: the
-                    # entries say what each one must not be
-                    "char_captions": [
-                        {"char_caption": str(item.get("negative") or ""), "centers": c["centers"]}
-                        for item, c in zip(character_prompts, char_captions)
-                    ],
-                },
-                "legacy_uc": False,
-            },
-        },
+        "parameters": parameters,
     }
 
 
+#: NovelAI enforces 1 concurrent generation request per account (a second in-flight
+#: call gets HTTP 429 "Concurrent generation is locked"). Serializing real HTTP calls
+#: here avoids collisions across multi-image turns and concurrent conversations while
+#: still keeping n_samples=1 so every picture receives Opus base-cost coverage.
+_account_lock = threading.Lock()
+
+
 def _generate_one(payload: dict) -> bytes:
+    with _account_lock:
+        return _generate_one_locked(payload)
+
+
+def _generate_one_locked(payload: dict) -> bytes:
     last_status = None
     for attempt in range(3):
         try:
@@ -507,6 +534,7 @@ def generate_one(
     seed: int | None = None,
     *,
     tier: str = DEFAULT_TIER,
+    precise_refs: list[dict] | None = None,
 ) -> tuple[bytes, int]:
     """
     Generate a single image. Returns (png_bytes, seed).
@@ -521,7 +549,8 @@ def generate_one(
     if settings.FAKE_NOVELAI:
         return _placeholder_png(size, seed, tier), seed
     payload = _build_payload(
-        base_prompt, character_prompts or [], negative_prompt, size, seed, tier
+        base_prompt, character_prompts or [], negative_prompt, size, seed, tier,
+        precise_refs=precise_refs,
     )
     png = _generate_one(payload)
     record_nai_images(1)

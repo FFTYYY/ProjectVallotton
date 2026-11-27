@@ -69,6 +69,7 @@ interface SettingsState {
   setContinuousRounds: (n: number) => void;
   setContinuousPhraseId: (id: string | null) => void;
   setStickyRefs: (on: boolean) => void;
+  setPreciseRef: (on: boolean) => void;
 }
 
 /**
@@ -200,6 +201,7 @@ export const useSettings = create<SettingsState>((set, get) => {
     setContinuousRounds: (n) => change({ continuousRounds: clampRuns(n) }),
     setContinuousPhraseId: (id) => change({ continuousPhraseId: id }),
     setStickyRefs: (on) => change({ stickyRefs: !!on }),
+    setPreciseRef: (on) => change({ preciseRef: !!on }),
   };
 });
 

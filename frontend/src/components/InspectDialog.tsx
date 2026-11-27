@@ -421,6 +421,40 @@ export function InspectDialog({ messageId, onClose }: { messageId: string; onClo
                 <Block title={t.unparsedTitle} value={data.unparsed} foldable />
               )}
               {picture && <PictureSection picture={picture} />}
+              {!!data.drawing?.precise_refs?.length && (
+                <div className="inspect-block">
+                  <div className="inspect-block-title">
+                    {t.preciseRefsTitle(
+                      data.drawing.precise_refs.length,
+                      data.drawing.precise_refs.length * 5,
+                    )}
+                  </div>
+                  <div className="inspect-refs">
+                    {data.drawing.precise_refs.map((r, i) => {
+                      const modeLabel =
+                        (t.preciseRefModes as Record<string, string>)[r.mode] ?? r.mode;
+                      const thumbs = r.composite
+                        ? (r.thumb_urls ?? [])
+                        : r.thumb_url
+                          ? [r.thumb_url]
+                          : [];
+                      return (
+                        <figure key={`${r.label}-${i}`}>
+                          <div className="inspect-ref-thumbs">
+                            {thumbs.map((src, j) => (
+                              <img key={j} src={src} alt={r.label} loading="lazy" />
+                            ))}
+                          </div>
+                          <figcaption>
+                            {r.label} · {modeLabel} ({r.strength})
+                            {r.composite ? ` · ${t.preciseRefComposite}` : ""}
+                          </figcaption>
+                        </figure>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
               {/* the prompts as sent: base, each character with its own
                   negative and position, and the picture's negative */}
               <Block title={t.drawPrompts} value={data.drawing} />

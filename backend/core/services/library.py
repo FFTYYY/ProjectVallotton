@@ -28,12 +28,20 @@ from dataclasses import dataclass, field
 from datetime import timedelta
 from typing import Any
 
-from django.db.models import Max
+from django.db.models import Max, Prefetch
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
 from core import ui_text
-from core.models import Character, CharacterVariant, Conversation, Folder, Message, Setting
+from core.models import (
+    Character,
+    CharacterVariant,
+    Conversation,
+    Folder,
+    Message,
+    ReferenceImage,
+    Setting,
+)
 from core.prompts import wording
 from core.services import characters as characters_service, novelai
 
@@ -142,6 +150,9 @@ def entry_dict(obj, *, character: Character | None = None) -> dict:
         "note": obj.lines_text, "positive": split_tags(obj.positive), "negative": split_tags(obj.negative),
         "prose": (obj.prose or "").strip(), "origin_seq": obj.origin_seq,
     }
+    ref_id = getattr(obj, "ref_image_id", None)
+    if ref_id:
+        out["ref_image_id"] = str(ref_id)
     if kind == "setting":
         out["category"] = getattr(obj, "category", "") or ""
     if kind == "variant":
@@ -176,8 +187,10 @@ class Selection:
 
 
 def selection_for(conversation: Conversation) -> Selection:
-    settings = list(conversation.selected_settings.all())
-    variants = list(conversation.selected_variants.select_related("character").all())
+    settings = list(conversation.selected_settings.select_related("ref_image").all())
+    variants = list(
+        conversation.selected_variants.select_related("character", "character__ref_image", "ref_image").all()
+    )
     folder = conversation.folder
     seqs = {x.origin_seq for x in [*settings, *(v.character for v in variants)] if x.origin_seq}
     draw_ids: dict[int, str] = {}
@@ -200,19 +213,28 @@ def visible_entries(conversation: Conversation) -> tuple[list[Setting], list[Cha
     """
     settings: list[Setting] = []
     characters: list[Character] = []
+    variants_prefetch = Prefetch(
+        "variants", queryset=CharacterVariant.objects.select_related("ref_image")
+    )
     folder: Folder | None = conversation.folder
     if folder is not None:
         ids = [f.id for f in folder.ancestors()]
         order: dict[uuid.UUID | None, int] = {fid: i for i, fid in enumerate(ids)}
-        settings = list(Setting.objects.filter(folder_id__in=ids, conversation__isnull=True))
+        settings = list(
+            Setting.objects.filter(folder_id__in=ids, conversation__isnull=True)
+            .select_related("ref_image")
+        )
         characters = list(
             Character.objects.filter(folder_id__in=ids, conversation__isnull=True)
-            .prefetch_related("variants")
+            .select_related("ref_image")
+            .prefetch_related(variants_prefetch)
         )
         settings.sort(key=lambda s: (order.get(s.folder_id, 0), s.position, s.created_at))
         characters.sort(key=lambda c: (order.get(c.folder_id, 0), c.position, c.created_at))
-    settings += list(conversation.own_settings.all())
-    characters += list(conversation.own_characters.prefetch_related("variants").all())
+    settings += list(conversation.own_settings.select_related("ref_image").all())
+    characters += list(
+        conversation.own_characters.select_related("ref_image").prefetch_related(variants_prefetch).all()
+    )
     return settings, characters
 
 
@@ -280,15 +302,18 @@ def as_prompt_text(selection: Selection) -> str:
     for s in selection.settings:
         e = entry_dict(s)
         kind = wording.ENTRY_KIND_SETTING + (f"·{e['category']}" if e.get("category") else "")
-        blocks.append("\n".join([f"◆ {e['shown_key']}（{kind}，{_origin_mark(e, selection.draw_ids)}）",
+        ref_mark = f"，{wording.ENTRY_HAS_REF_IMAGE}" if e.get("ref_image_id") else ""
+        blocks.append("\n".join([f"◆ {e['shown_key']}（{kind}，{_origin_mark(e, selection.draw_ids)}{ref_mark}）",
                                   *_field_lines(e, "  ", writer=True)]))
     for character, variants in selection.by_character.items():
         e = entry_dict(character)
-        lines = [f"◆ {e['shown_key']}（{wording.ENTRY_KIND_CHARACTER}，{_origin_mark(e, selection.draw_ids)}）",
+        ref_mark = f"，{wording.ENTRY_HAS_REF_IMAGE}" if e.get("ref_image_id") else ""
+        lines = [f"◆ {e['shown_key']}（{wording.ENTRY_KIND_CHARACTER}，{_origin_mark(e, selection.draw_ids)}{ref_mark}）",
                  *_field_lines(e, "  ", writer=True)]
         for v in variants:
             ve = entry_dict(v, character=character)
-            lines.append(f"  ◇ {ve['shown_key']}（{wording.ENTRY_KIND_VARIANT}）")
+            vref_mark = f"，{wording.ENTRY_HAS_REF_IMAGE}" if ve.get("ref_image_id") else ""
+            lines.append(f"  ◇ {ve['shown_key']}（{wording.ENTRY_KIND_VARIANT}{vref_mark}）")
             lines += _field_lines(ve, "    ", writer=True)
         blocks.append("\n".join(lines))
     return "\n".join(blocks)
@@ -425,11 +450,13 @@ def _write_fields(obj, item: dict, *, now) -> None:
 
 
 def _copy_fields(obj, source) -> None:
-    """A character's text and lines copied from another, as they stand."""
+    """A character's text, lines and bound reference image copied from another."""
     if source is None:
         return
     for f in ("description", "positive", "negative", "prose", "text_edited_at", "lines_ai_at", "lines_tried_at"):
         setattr(obj, f, copy.deepcopy(getattr(source, f)))
+    if getattr(source, "ref_image_id", None):
+        obj.ref_image_id = source.ref_image_id
 
 
 def write_conversation_entries(conversation: Conversation, seq: int, settings: list[dict],
@@ -678,6 +705,10 @@ class Staged:
             "positive": split_tags(item.get("positive")), "negative": split_tags(item.get("negative")),
             "prose": str(item.get("prose") or "").strip(), "origin_seq": self.seq,
         }
+        if base.get("ref_image_id"):
+            out["ref_image_id"] = base["ref_image_id"]
+        elif item.get("ref_image_id"):
+            out["ref_image_id"] = item["ref_image_id"]
         if kind == "setting":
             out["category"] = str(item.get("category") or "").strip()[:40]
         if kind == "variant":
@@ -966,9 +997,19 @@ def rebuild_own_layer(own: dict, into: Conversation) -> tuple[list, list]:
             out["lines_ai_at"] = None
         return out
 
+    def _valid_ref_id(raw) -> uuid.UUID | None:
+        if not raw:
+            return None
+        try:
+            rid = uuid.UUID(str(raw))
+        except ValueError:
+            return None
+        return rid if ReferenceImage.objects.filter(id=rid).exists() else None
+
     def fields(rec: dict) -> dict:
         return {"positive": split_tags(rec.get("positive")), "negative": split_tags(rec.get("negative")),
-                "prose": str(rec.get("prose") or ""), "origin_seq": rec.get("origin_seq")}
+                "prose": str(rec.get("prose") or ""), "origin_seq": rec.get("origin_seq"),
+                "ref_image_id": _valid_ref_id(rec.get("ref_image_id"))}
 
     for i, s in enumerate(own.get("settings") or [], 1):
         made = Setting.objects.create(
@@ -997,7 +1038,7 @@ def rebuild_own_layer(own: dict, into: Conversation) -> tuple[list, list]:
 
 
 #: what an entry says, for telling whether anyone changed it since a record
-_SAID = ("key", "note", "positive", "negative", "prose", "category")
+_SAID = ("key", "note", "positive", "negative", "prose", "category", "ref_image_id")
 
 
 def _says(rec: dict) -> list:
@@ -1021,6 +1062,16 @@ def _put_back(obj, rec: dict) -> None:
     obj.negative = split_tags(rec.get("negative"))
     obj.prose = str(rec.get("prose") or "")
     obj.origin_seq = rec.get("origin_seq")
+    raw_ref = rec.get("ref_image_id")
+    ref_id = None
+    if raw_ref:
+        try:
+            cand = uuid.UUID(str(raw_ref))
+            if ReferenceImage.objects.filter(id=cand).exists():
+                ref_id = cand
+        except ValueError:
+            pass
+    obj.ref_image_id = ref_id
     for k in ("text_edited_at", "lines_ai_at", "lines_tried_at"):
         setattr(obj, k, parse_datetime(str(rec[k])) if rec.get(k) else None)
     obj.save()

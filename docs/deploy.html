@@ -146,7 +146,7 @@ tar czf media-$(date +%F).tar.gz -C /srv/vallotton media</code></pre>
 <p>Vallotton还带有一个管理后台，能看到所有对话、消息和图片，以及每天的API花费。为了安全，它默认不对外开放，平时也用不到。确实需要的话，只需要在代码目录里新建一个<code>docker-compose.override.yml</code>，给backend加上<code>ports: ["127.0.0.1:8000:8000"]</code>，并在<code>.env</code>里临时设置<code>COOKIE_SECURE=0</code>，重新启动服务。然后用SSH隧道连到服务器，打开<code>http://127.0.0.1:8000/admin/</code>，用<code>ADMIN_USERNAME</code>和<code>ADMIN_PASSWORD</code>登录。用完记得把这两处改回去。</p>
 
 <h2 id="mcp">MCP</h2>
-<p>MCP是Vallotton提供的一套通过url访问内部服务的接口。别的程序可以通过它发一句话并拿回画好的图，也可以直接用提示词画图、查询额度等。通过MCP发起的对话在网页的左边栏里同样能看到。</p>
+<p>MCP是Vallotton提供的一套通过url访问内部服务的接口。别的程序可以通过它发一句话并拿回画好的图，也可以直接用提示词画图、附带V5精准参考图、查询额度等。通过MCP发起的对话在网页的左边栏里同样能看到。</p>
 <p>注意Vallotton这个接口用的是自己的一套魔改版的简易协议，不是标准的MCP协议，所以无法直接在Claude Desktop、Cursor这类客户端中连接（现在MCP也不那么常用就是了...）。</p>
 <p>启用方法：</p>
 <ol>
@@ -181,7 +181,7 @@ tar czf media-$(date +%F).tar.gz -C /srv/vallotton media</code></pre>
 <tr><td>启动时提示端口被占用</td><td>在<code>.env</code>里把<code>VALLOTTON_HTTP_PORT</code>（或者MCP的<code>MCP_PUBLIC_PORT</code>）改成别的端口，运行<code>docker compose up -d</code>，再把nginx配置里<code>proxy_pass</code>的端口改成一样的，重新加载nginx。</td></tr>
 <tr><td>画到一半显示「任务中断」</td><td>画图的过程中重启了Vallotton，比如正好更新了版本。重新发送那句话即可。</td></tr>
 <tr><td>一直停在「正在构思」</td><td>大模型的官方接口连不上。可以在<code>.env</code>里配置备用线路<code>OPENROUTER_API_KEY</code>，官方接口不通时Vallotton会自动改走备用线路。设置页的「线路」里能看到当前用的是哪一条。</td></tr>
-<tr><td>出图失败，错误里有「402」</td><td>NovelAI账号里的点数（Anlas）用完了，通常是因为用了「高」画质。在生成设置里改回「中」。</td></tr>
+<tr><td>出图失败，错误里有「402」</td><td>NovelAI账号里的点数（Anlas）用完了，通常是因为用了「高」画质或开启了「精准参考」。在生成设置里改回「中」画质或关闭「精准参考」。</td></tr>
 <tr><td>NovelAI显示「状态未知」</td><td>偶尔查不到NovelAI的账号状态，不影响画图，几分钟后会自己恢复。</td></tr>
 <tr><td>MCP客户端超时</td><td>把客户端的超时调到600秒以上。画图要等它画完才返回。</td></tr>
 </table></div>

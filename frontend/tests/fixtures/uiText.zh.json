@@ -244,6 +244,7 @@
  "noConversationSelected": "还没有选中对话。",
  "noConversations": "还没有对话。",
  "noEntries": "还没有条目。",
+ "noEntriesForRef": "当前对话还没有可用的资料库条目。",
  "noFolders": "还没有文件夹。",
  "noPhrases": "还没有短语。",
  "noProjectForLibrary": "这个对话不在任何项目里，资料库没有可写入的位置。想留下这些条目，先把对话移进一个项目（右边栏「项目」那一行）。",
@@ -292,6 +293,21 @@
   "fn": 2
  },
  "positiveTags": "正面",
+ "preciseRef": "精准参考",
+ "preciseRefChip": {
+  "fn": 1
+ },
+ "preciseRefComposite": "双人横拼",
+ "preciseRefModes": {
+  "character_mainoutfit": "角色 + 服装",
+  "character": "仅角色",
+  "costume": "服装",
+  "style": "画风 / 场景",
+  "character&style": "角色 + 画风"
+ },
+ "preciseRefsTitle": {
+  "fn": 2
+ },
  "prev": "上一张",
  "project": "项目",
  "projectListFailed": "项目列表加载失败，请检查网络",
@@ -322,6 +338,7 @@
  "redraw": "重绘",
  "redrawTitle": "用同样的prompts再画一次（新随机种子）",
  "redrew": "重画",
+ "refImage": "参考图",
  "referenceAlt": {
   "fn": 1
  },
@@ -345,8 +362,10 @@
   "fn": 2
  },
  "remove": "移除",
+ "removeRefImage": "移除参考图",
  "rename": "重命名",
  "renameConversation": "重命名对话",
+ "replaceRefImage": "更换",
  "reportUnavailable": "报告不可用",
  "requestFailed": {
   "fn": 1
@@ -377,6 +396,11 @@
  "sendFailed": "发送失败",
  "sendFailedNetwork": "发送失败，网络似乎不太稳定。可以点击消息旁的重试。",
  "sending": "发送中…",
+ "setAsEntryRef": "设为条目参考图",
+ "setAsEntryRefSuccess": {
+  "fn": 1
+ },
+ "setAsEntryRefTitle": "将这张图设为资料库条目的精准参考图",
  "setMain": "设为主图",
  "settingEntry": {
   "fn": 1
@@ -453,6 +477,7 @@
  "untitled": "未命名",
  "untitledParen": "（未命名）",
  "unused": "未用",
+ "uploadRefImage": "上传参考图",
  "username": "用户名",
  "variantBlock": {
   "fn": 2

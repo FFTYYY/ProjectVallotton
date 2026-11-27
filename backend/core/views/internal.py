@@ -29,8 +29,8 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_GET, require_POST
 
 from core.http import constant_time_eq, json_err, json_ok
-from core.models import Attachment, Conversation, Message
-from core.services import gensettings, pipeline
+from core.models import Attachment, Conversation, Message, ReferenceImage
+from core.services import gensettings, pipeline, precise_ref
 from core.services import quota as quota_service
 from core import ui_text
 
@@ -100,6 +100,21 @@ def _decode_wire_image(obj: dict, index: int) -> tuple[bytes, str, str, int, int
     return data, filename, mime, width, height
 
 
+def _save_ref_image(data: bytes, filename: str, mime: str, width: int, height: int) -> ReferenceImage:
+    ext = (filename.rsplit(".", 1)[-1] if "." in filename else "png").lower()[:8] or "png"
+    ref = ReferenceImage(mime=mime, width=width, height=height, size_bytes=len(data))
+    ref.file.save(f"mcp.{ext}", ContentFile(data), save=True)
+    return ref
+
+
+def _parse_bool(raw) -> bool | None:
+    if raw is None or raw == "":
+        return None
+    if isinstance(raw, bool):
+        return raw
+    return str(raw).strip().lower() in ("1", "true", "yes", "on")
+
+
 @csrf_exempt
 @mcp_token_required
 @require_POST
@@ -126,7 +141,7 @@ def chat(request):
     decoded = []
     try:
         for i, obj in enumerate(images):
-            decoded.append(_decode_wire_image(obj, i))
+            decoded.append((*_decode_wire_image(obj, i), obj))
     except ValueError as exc:
         return json_err(str(exc))
 
@@ -142,6 +157,8 @@ def chat(request):
     if conv is None:
         conv = Conversation.objects.create(title=ui_text.MCP_CONVERSATION_TITLE, source="mcp")
 
+    asked_precise = _parse_bool(body.get("precise_ref"))
+
     with transaction.atomic():
         locked = Conversation.objects.select_for_update().get(id=conv.id)
         if locked.messages.filter(archived=False, status="pending").exists():
@@ -150,7 +167,13 @@ def chat(request):
         user_msg = Message.objects.create(
             conversation=locked, seq=seq, role="user", status="done", content=text
         )
-        for idx, (data, filename, mime, width, height) in enumerate(decoded):
+        # the conversation's own settings, as the web send uses them: a
+        # conversation continued over MCP reflects and keeps references the
+        # way it does in the browser
+        stored = gensettings.of(locked)
+        use_precise = stored["precise_ref"] if asked_precise is None else asked_precise
+        direct_refs = []
+        for idx, (data, filename, mime, width, height, raw_obj) in enumerate(decoded):
             att = Attachment(
                 message=user_msg,
                 kind="upload",
@@ -161,10 +184,16 @@ def chat(request):
                 position=idx,
             )
             att.file.save(f"{uuid.uuid4().hex}-{filename}", ContentFile(data), save=True)
-        # the conversation's own settings, as the web send uses them: a
-        # conversation continued over MCP reflects and keeps references the
-        # way it does in the browser
-        stored = gensettings.of(locked)
+            if use_precise and len(direct_refs) < precise_ref.MAX_PRECISE_REFS:
+                ref = _save_ref_image(data, filename, mime, width, height)
+                direct_refs.append(
+                    precise_ref.direct_ref_descriptor(
+                        ref,
+                        mode=raw_obj.get("mode") if isinstance(raw_obj, dict) else None,
+                        strength=raw_obj.get("strength") if isinstance(raw_obj, dict) else None,
+                        label=filename,
+                    )
+                )
         assistant = Message.objects.create(
             conversation=locked,
             seq=seq + 1,
@@ -173,6 +202,8 @@ def chat(request):
             force_n_images=n_images,
             force_reflection_rounds=stored["reflection_rounds"],
             sticky_refs=stored["sticky_refs"],
+            precise_ref=use_precise,
+            nai_prompts={"direct_precise_refs": direct_refs} if direct_refs else None,
             heartbeat_at=timezone.now(),
         )
         locked.save(update_fields=["updated_at"])
@@ -232,7 +263,10 @@ def generate(request):
         cx, cy = item.get("center_x"), item.get("center_y")
         if not (isinstance(cx, (int, float)) and isinstance(cy, (int, float))):
             cx = cy = None
-        chars.append({"prompt": prompt, "center_x": cx, "center_y": cy})
+        entry = {"prompt": prompt, "center_x": cx, "center_y": cy}
+        if item.get("negative"):
+            entry["negative"] = str(item["negative"]).strip()
+        chars.append(entry)
 
     size = body.get("size")
     if size not in ("portrait", "landscape", "square"):
@@ -241,14 +275,52 @@ def generate(request):
         n_images = min(max(int(body.get("n_images") or 1), 1), settings.MAX_IMAGES_PER_REQUEST)
     except (TypeError, ValueError):
         n_images = 1
+    quality = body.get("quality")
+    tier = quality if quality in ("mid", "high") else "mid"
+    raw_seed = body.get("seed")
+    seed: int | None = None
+    if raw_seed not in (None, ""):
+        try:
+            seed = int(raw_seed)
+        except (TypeError, ValueError):
+            seed = None
 
-    nai_prompts = {
+    raw_refs = body.get("precise_refs") or []
+    if not isinstance(raw_refs, list):
+        raw_refs = []
+    if len(raw_refs) > precise_ref.MAX_PRECISE_REFS:
+        return json_err(ui_text.TOO_MANY_IMAGES.format(max=precise_ref.MAX_PRECISE_REFS))
+    decoded_refs = []
+    try:
+        for i, obj in enumerate(raw_refs):
+            decoded_refs.append((*_decode_wire_image(obj, i), obj))
+    except ValueError as exc:
+        return json_err(str(exc))
+
+    planned_refs = []
+    for data, filename, mime, width, height, obj in decoded_refs:
+        ref = _save_ref_image(data, filename, mime, width, height)
+        planned_refs.append(
+            precise_ref.direct_ref_descriptor(
+                ref,
+                mode=obj.get("mode") if isinstance(obj, dict) else None,
+                strength=obj.get("strength") if isinstance(obj, dict) else None,
+                label=filename,
+            )
+        )
+    if planned_refs:
+        chars = precise_ref.ensure_multi_char_coords(chars, planned_refs)
+
+    nai_prompts: dict = {
         "base_prompt": base_prompt,
         "character_prompts": chars,
         "negative_prompt": str(body.get("negative_prompt") or "").strip(),
         "size": size,
         "n_images": n_images,
+        "tier": tier,
     }
+    if planned_refs:
+        nai_prompts["precise_refs"] = planned_refs
 
     conv = Conversation.objects.filter(title=ui_text.MCP_DIRECT_TITLE, source="mcp").first()
     if conv is None:
@@ -256,6 +328,10 @@ def generate(request):
     with transaction.atomic():
         locked = Conversation.objects.select_for_update().get(id=conv.id)
         seq = _next_seq(locked)
+        ref_summary = (
+            f", precise_refs: {[(r['mode'], r['strength']) for r in planned_refs]}"
+            if planned_refs else ""
+        )
         Message.objects.create(
             conversation=locked,
             seq=seq,
@@ -263,7 +339,7 @@ def generate(request):
             status="done",
             content=f"[MCP generate]\nbase: {base_prompt}\nchars: "
             f"{[c['prompt'] for c in chars]}\nnegative: {nai_prompts['negative_prompt']}\n"
-            f"size: {size}, n: {n_images}",
+            f"size: {size}, n: {n_images}{ref_summary}",
         )
         assistant = Message.objects.create(
             conversation=locked,
@@ -271,12 +347,13 @@ def generate(request):
             role="assistant",
             status="pending",
             kind="image",
+            precise_ref=bool(planned_refs),
             nai_prompts=nai_prompts,
             heartbeat_at=timezone.now(),
         )
         locked.save(update_fields=["updated_at"])
 
-    pipeline.run_redraw(assistant.id)  # synchronous NovelAI-only run
+    pipeline.run_redraw(assistant.id, seed=seed)  # synchronous NovelAI-only run
     assistant.refresh_from_db()
 
     if assistant.status == "error":
@@ -289,7 +366,10 @@ def generate(request):
         if obj:
             files.append(obj)
             seeds.append(att.seed)
-    return json_ok({"ok": True, "images": files, "seeds": seeds, "size": size})
+    resp_data: dict = {"ok": True, "images": files, "seeds": seeds, "size": size}
+    if planned_refs:
+        resp_data["precise_refs"] = planned_refs
+    return json_ok(resp_data)
 
 
 @csrf_exempt

@@ -350,8 +350,29 @@ export const zh = {
   continuousCount: "连续生成张数",
   stickyRefs: "常驻参考",
   stickyRefsChip: (n: number) => (n > 0 ? `常驻参考 ${n}张` : "常驻参考"),
+  preciseRef: "精准参考",
+  preciseRefChip: (n: number) => (n > 0 ? `精准参考 ${n}张` : "精准参考"),
   continuousChip: (n: number) => `连续${n}张`,
   reflectionChip: (n: number) => `反思 ${n} 轮`,
+
+  // ---------------------------------------------------------------- precise reference images
+  refImage: "参考图",
+  uploadRefImage: "上传参考图",
+  replaceRefImage: "更换",
+  removeRefImage: "移除参考图",
+  setAsEntryRef: "设为条目参考图",
+  setAsEntryRefTitle: "将这张图设为资料库条目的精准参考图",
+  setAsEntryRefSuccess: (name: string) => `已设为「${name}」的参考图`,
+  noEntriesForRef: "当前对话还没有可用的资料库条目。",
+  preciseRefsTitle: (n: number, anlas: number) => `V5 精准参考 · ${n} 张（+${anlas} Anlas）`,
+  preciseRefComposite: "双人横拼",
+  preciseRefModes: {
+    character_mainoutfit: "角色 + 服装",
+    character: "仅角色",
+    costume: "服装",
+    style: "画风 / 场景",
+    "character&style": "角色 + 画风",
+  },
 
   // ---------------------------------------------------------------- the lightbox
   prev: "上一张",

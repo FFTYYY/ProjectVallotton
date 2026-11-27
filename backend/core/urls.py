@@ -33,10 +33,13 @@ urlpatterns = [
     path("folders/<uuid:folder_id>/library", projects.folder_library),
     path("folders/<uuid:folder_id>/settings", projects.create_setting),
     path("settings/<uuid:setting_id>", projects.setting_detail),
+    path("settings/<uuid:setting_id>/ref-image", projects.setting_ref_image),
     path("folders/<uuid:folder_id>/characters", projects.create_character),
     path("characters/<uuid:character_id>", projects.character_detail),
+    path("characters/<uuid:character_id>/ref-image", projects.character_ref_image),
     path("characters/<uuid:character_id>/variants", projects.create_variant),
     path("variants/<uuid:variant_id>", projects.variant_detail),
+    path("variants/<uuid:variant_id>/ref-image", projects.variant_ref_image),
     # projects: per-conversation selection + the model's edit proposals
     path("conversations/<uuid:conv_id>/selection", projects.conversation_selection),
     path("conversations/<uuid:conv_id>/selection/toggle", projects.toggle_conversation_selection),
@@ -57,6 +60,8 @@ urlpatterns = [
     # media & misc
     path("media/<uuid:att_id>/thumb", media.media_thumb),
     path("media/<uuid:att_id>/<str:filename>", media.media),
+    path("ref-images/<uuid:ref_id>/thumb", media.ref_image_thumb),
+    path("ref-images/<uuid:ref_id>/<str:filename>", media.ref_image),
     path("quota", quota.quota),
     path("app-settings", appsettings.app_settings),
     # internal (MCP)

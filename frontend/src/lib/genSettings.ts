@@ -44,6 +44,11 @@ export interface Values {
    * property of each turn as it is sent, not a state the conversation holds.
    */
   stickyRefs: boolean;
+  /**
+   * 精准参考: send bound library reference images to NovelAI V5 automatically.
+   * Off by default because each reference costs 5 Anlas outside Opus quota.
+   */
+  preciseRef: boolean;
 }
 
 /** the factory floor, under whatever the settings page holds */
@@ -55,6 +60,7 @@ export const DEFAULTS: Values = {
   continuousRounds: 1,
   continuousPhraseId: null,
   stickyRefs: false,
+  preciseRef: false,
 };
 
 export function clampImages(n: number): number {
@@ -78,6 +84,7 @@ export function clampAll(patch: Partial<Values>): Partial<Values> {
   if (out.reflectionRounds !== undefined) out.reflectionRounds = clampRounds(out.reflectionRounds);
   if (out.continuousRounds !== undefined) out.continuousRounds = clampRuns(out.continuousRounds);
   if (out.stickyRefs !== undefined) out.stickyRefs = !!out.stickyRefs;
+  if (out.preciseRef !== undefined) out.preciseRef = !!out.preciseRef;
   return out;
 }
 
@@ -90,6 +97,7 @@ export function fromWire(raw: GenSettings | undefined | null): Values {
     continuousRounds: clampRuns(raw.continuous_rounds),
     continuousPhraseId: raw.continuous_phrase_id ?? null,
     stickyRefs: !!raw.sticky_refs,
+    preciseRef: !!raw.precise_ref,
     quality: cleanQuality(raw.quality),
     autoLibrary: AUTO_LIBRARY.includes(raw.auto_library as AutoLibrary)
       ? (raw.auto_library as AutoLibrary)
@@ -109,6 +117,7 @@ export function toWire(patch: Partial<Values>): Partial<GenSettings> {
   if (patch.continuousPhraseId !== undefined)
     out.continuous_phrase_id = patch.continuousPhraseId;
   if (patch.stickyRefs !== undefined) out.sticky_refs = patch.stickyRefs;
+  if (patch.preciseRef !== undefined) out.precise_ref = patch.preciseRef;
   if (patch.quality !== undefined) out.quality = patch.quality;
   if (patch.autoLibrary !== undefined) out.auto_library = patch.autoLibrary;
   return out;

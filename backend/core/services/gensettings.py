@@ -53,6 +53,9 @@ DEFAULTS: dict = {
     "continuous_rounds": 1,
     "continuous_phrase_id": None,
     "sticky_refs": False,
+    # off by default: each NovelAI V5 precise reference costs 5 Anlas and is not
+    # covered by Opus free generation
+    "precise_ref": False,
 }
 
 
@@ -81,6 +84,7 @@ def clean(raw: dict | None) -> dict:
         ),
         "continuous_phrase_id": str(phrase) if phrase else None,
         "sticky_refs": bool(raw.get("sticky_refs")),
+        "precise_ref": bool(raw.get("precise_ref")),
         "quality": (
             raw["quality"] if raw.get("quality") in QUALITY_TIERS
             else DEFAULTS["quality"]

@@ -26,6 +26,7 @@ BAD_FOLDER_ID = "folder_id 不是合法 UUID"
 BAD_PARENT_ID = "parent_id 不是合法 UUID"
 BAD_ID_OR_PARENT_ID = "id / parent_id 不是合法 UUID"
 BAD_CONVERSATION_ID = "conversation_id 不是合法 UUID"
+BAD_ATTACHMENT_ID = "attachment_id 不是合法 UUID"
 KIND_NOT_FOLDER_OR_CONVERSATION = "kind 必须是 folder 或 conversation"
 IDS_NOT_STRINGS = "ids 不是一个字符串数组"
 GEN_DEFAULTS_NOT_OBJECT = "gen_defaults 不是一个对象"
@@ -48,6 +49,8 @@ NO_ROUTE = "没有这条线路"
 NO_FILE = "文件不存在"
 FILE_LOST = "文件已丢失"
 NO_SUCH_PICTURE = "没有这一张图"
+NO_ATTACHMENT = "图片不存在"
+IMAGE_REQUIRED = "请上传图片或指定图片 ID"
 
 # ---------------------------------------------------------------- login
 NOT_LOGGED_IN = "未登录"
@@ -157,6 +160,8 @@ PROPOSAL_NOT_RECORDED = "主AI的资料库建议没记下来：{error}"
 PAINT_ONE_FAILED = "这一批 {n} 张里有一张没画出来：{error}"
 STOPPED_KEPT_PICTURES = "已停止；留下了画出来的图"
 REDRAW_FAILED = "重绘没有成功，原来的图都还在：{error}"
+PRECISE_REF_SKIPPED_LOW_QUALITY = "低画质（V4.5）不支持 V5 精准参考，本次未启用"
+PRECISE_REF_MISSING_FILE = "部分参考图文件丢失，已自动跳过"
 
 # ---------------------------------------------------------------- a model call that failed, as the row's error
 #: Thinking and answering share one token budget and this answer ran out of it.

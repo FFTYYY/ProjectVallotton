@@ -1,14 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import type { Attachment } from "../api/types";
+import type { Attachment, SelectionPayload } from "../api/types";
 import { pushOverlay } from "../lib/overlay";
 import { useUi } from "../store/ui";
 import {
+  CharacterIcon,
   CheckIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
   CloseIcon,
   DownloadIcon,
+  RefImageIcon,
+  SetRefImageIcon,
+  SettingEntryIcon,
   StarIcon,
   PaperclipIcon,
 } from "./Icons";
@@ -68,6 +72,13 @@ interface LightboxProps {
   isMain?: (att: Attachment) => boolean;
   /** make this picture its turn's main one; absent for references */
   onSetMain?: (att: Attachment) => void;
+  /** reachable library entries, for 1-click "set as entry reference" */
+  selection?: SelectionPayload;
+  /** bind this picture to a library entry for NovelAI V5 precise reference */
+  onBindRef?: (
+    att: Attachment,
+    target: { kind: "setting" | "character" | "variant"; id: string; label: string },
+  ) => Promise<boolean>;
 }
 
 interface View {
@@ -78,7 +89,16 @@ interface View {
 
 const RESET: View = { scale: 1, x: 0, y: 0 };
 
-export function Lightbox({ images, index, onClose, onIndex, isMain, onSetMain }: LightboxProps) {
+export function Lightbox({
+  images,
+  index,
+  onClose,
+  onIndex,
+  isMain,
+  onSetMain,
+  selection,
+  onBindRef,
+}: LightboxProps) {
   const img = images[index];
   const [view, setView] = useState<View>(RESET);
   /** every finger currently down, so two of them can be told from one */
@@ -141,7 +161,10 @@ export function Lightbox({ images, index, onClose, onIndex, isMain, onSetMain }:
   // ---- a new picture starts unzoomed --------------------------------------
   // (the sideways offset is NOT reset here: while a slide is running it is
   // the thing doing the sliding, and index changes half way through one)
-  useEffect(() => setView(RESET), [index]);
+  useEffect(() => {
+    setView(RESET);
+    setPickerOpen(false);
+  }, [index]);
 
   /**
    * Which picture the <img> is actually showing.
@@ -167,6 +190,8 @@ export function Lightbox({ images, index, onClose, onIndex, isMain, onSetMain }:
   /** pictures already sent to the composer during this opening */
   const [added, setAdded] = useState<ReadonlySet<string>>(() => new Set());
   const [sending, setSending] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [binding, setBinding] = useState(false);
   const composer = useUi((s) => s.composer);
   useEffect(() => {
     const el = imgRef.current;
@@ -627,7 +652,98 @@ export function Lightbox({ images, index, onClose, onIndex, isMain, onSetMain }:
         >
           {isAdded ? <CheckIcon size={16} /> : <PaperclipIcon size={16} />}
         </button>
+        {onBindRef && (
+          <button
+            className={`lightbox-ref-btn${pickerOpen ? " on" : ""}`}
+            aria-label={t.setAsEntryRef}
+            title={t.setAsEntryRefTitle}
+            onClick={() => setPickerOpen((v) => !v)}
+          >
+            <SetRefImageIcon size={16} />
+          </button>
+        )}
       </div>
+      {pickerOpen && onBindRef && (
+        <div className="lightbox-ref-picker" onClick={(e) => e.stopPropagation()}>
+          <div className="lightbox-ref-picker-head">
+            <span>{t.setAsEntryRef}</span>
+            <button aria-label={t.close} onClick={() => setPickerOpen(false)}>
+              <CloseIcon size={14} />
+            </button>
+          </div>
+          <div className="lightbox-ref-picker-list">
+            {(!selection ||
+              (selection.characters.length === 0 && selection.settings.length === 0)) && (
+              <div className="lightbox-ref-empty">{t.noEntriesForRef}</div>
+            )}
+            {selection?.characters.map((c) => (
+              <div key={c.id} className="lightbox-ref-group">
+                <button
+                  className="lightbox-ref-item"
+                  disabled={binding}
+                  onClick={async () => {
+                    setBinding(true);
+                    try {
+                      if (await onBindRef(img, { kind: "character", id: c.id, label: c.name })) {
+                        setPickerOpen(false);
+                      }
+                    } finally {
+                      setBinding(false);
+                    }
+                  }}
+                >
+                  <CharacterIcon size={13} />
+                  <span className="lightbox-ref-name">{c.name}</span>
+                  {c.ref_image && <RefImageIcon size={11} className="lightbox-ref-has" />}
+                </button>
+                {c.variants.map((v) => (
+                  <button
+                    key={v.id}
+                    className="lightbox-ref-item sub"
+                    disabled={binding}
+                    onClick={async () => {
+                      setBinding(true);
+                      try {
+                        const label = t.variantName(c.name, v.title);
+                        if (await onBindRef(img, { kind: "variant", id: v.id, label })) {
+                          setPickerOpen(false);
+                        }
+                      } finally {
+                        setBinding(false);
+                      }
+                    }}
+                  >
+                    <span className="lightbox-ref-name">{v.title}</span>
+                    {v.ref_image && <RefImageIcon size={11} className="lightbox-ref-has" />}
+                  </button>
+                ))}
+              </div>
+            ))}
+            {selection?.settings.map((s) => (
+              <button
+                key={s.id}
+                className="lightbox-ref-item"
+                disabled={binding}
+                onClick={async () => {
+                  setBinding(true);
+                  try {
+                    if (await onBindRef(img, { kind: "setting", id: s.id, label: s.title })) {
+                      setPickerOpen(false);
+                    }
+                  } finally {
+                    setBinding(false);
+                  }
+                }}
+              >
+                <SettingEntryIcon size={13} />
+                <span className="lightbox-ref-name">{s.title}</span>
+                {s.category && <span className="lightbox-ref-cat">{s.category}</span>}
+                {s.ref_image && <RefImageIcon size={11} className="lightbox-ref-has" />}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

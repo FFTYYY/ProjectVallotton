@@ -20,6 +20,7 @@ BAD_FOLDER_ID = "folder_id is not a valid UUID"
 BAD_PARENT_ID = "parent_id is not a valid UUID"
 BAD_ID_OR_PARENT_ID = "id / parent_id is not a valid UUID"
 BAD_CONVERSATION_ID = "conversation_id is not a valid UUID"
+BAD_ATTACHMENT_ID = "attachment_id is not a valid UUID"
 KIND_NOT_FOLDER_OR_CONVERSATION = "kind must be folder or conversation"
 IDS_NOT_STRINGS = "ids is not an array of strings"
 GEN_DEFAULTS_NOT_OBJECT = "gen_defaults is not an object"
@@ -42,6 +43,8 @@ NO_ROUTE = "No such route"
 NO_FILE = "File not found"
 FILE_LOST = "The file has been lost"
 NO_SUCH_PICTURE = "No such picture"
+NO_ATTACHMENT = "Picture not found"
+IMAGE_REQUIRED = "Upload an image or provide an attachment_id"
 
 # ---------------------------------------------------------------- login
 NOT_LOGGED_IN = "Not logged in"
@@ -151,6 +154,8 @@ PROPOSAL_NOT_RECORDED = "The lead AI's library proposal was not recorded: {error
 PAINT_ONE_FAILED = "One of this batch of {n} pictures was not painted: {error}"
 STOPPED_KEPT_PICTURES = "Stopped; the pictures already painted were kept"
 REDRAW_FAILED = "The redraw did not work; the pictures already here are kept: {error}"
+PRECISE_REF_SKIPPED_LOW_QUALITY = "Low quality (V4.5) does not support V5 precise reference; skipped for this picture"
+PRECISE_REF_MISSING_FILE = "Some reference image files were missing and skipped"
 
 # ---------------------------------------------------------------- a model call that failed, as the row's error
 #: Thinking and answering share one token budget and this answer ran out of it.

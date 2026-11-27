@@ -18,11 +18,13 @@ import { STALE_POLL_MS, anyStale, staleHint } from "../lib/linesStale";
 import { confirm } from "../store/confirm";
 import { useProjects } from "../store/projects";
 import { Collapse } from "./Collapse";
+import { EntryRefImage } from "./EntryRefImage";
 import {
   ArchiveIcon,
   CharacterIcon,
   ChevronDownIcon,
   PlusIcon,
+  RefImageIcon,
   SettingEntryIcon,
   SyncIcon,
   TrashIcon,
@@ -282,6 +284,11 @@ function SettingCard({
           <ChevronDownIcon size={13} className={open ? "open" : ""} />
           <SettingEntryIcon size={14} />
           <span className="lib-card-title">{setting.title || t.untitledParen}</span>
+          {setting.ref_image && (
+            <span className="lib-ref-mark" title={t.refImage}>
+              <RefImageIcon size={12} />
+            </span>
+          )}
           {setting.lines_stale && <StaleMark />}
           {setting.category && <span className="lib-card-count">{setting.category}</span>}
         </button>
@@ -310,6 +317,13 @@ function SettingCard({
       <Collapse open={open}>
         {readOnly ? (
           <div className="lib-card-body">
+            <EntryRefImage
+              kind="setting"
+              id={setting.id}
+              refImage={setting.ref_image}
+              folderId={folderId}
+              readOnly
+            />
             <div className="lib-block">
               <div className="lib-readonly">{setting.content || t.emptyParen}</div>
               <EntryFields entry={setting} />
@@ -333,6 +347,12 @@ function SettingCard({
                 onCommit={(category) => update({ category })}
               />
             </div>
+            <EntryRefImage
+              kind="setting"
+              id={setting.id}
+              refImage={setting.ref_image}
+              folderId={folderId}
+            />
             <div className="lib-field">
               <span className="info-label">{t.note}</span>
               <div className="lib-block">
@@ -385,6 +405,15 @@ function VariantRow({
             {variant.title}
             {variant.lines_stale && <StaleMark />}
           </div>
+          <EntryRefImage
+            kind="variant"
+            id={variant.id}
+            refImage={variant.ref_image}
+            folderId={folderId}
+            characterId={character.id}
+            readOnly
+            compact
+          />
           <div className="lib-block">
             <div className="lib-readonly">{variant.content || t.emptyParen}</div>
             <EntryFields entry={variant} />
@@ -407,6 +436,14 @@ function VariantRow({
               <TrashIcon size={13} />
             </button>
           </div>
+          <EntryRefImage
+            kind="variant"
+            id={variant.id}
+            refImage={variant.ref_image}
+            folderId={folderId}
+            characterId={character.id}
+            compact
+          />
           <div className="lib-block">
             <Field
               value={variant.content}
@@ -470,6 +507,11 @@ function CharacterCard({
           <ChevronDownIcon size={13} className={open ? "open" : ""} />
           <CharacterIcon size={14} />
           <span className="lib-card-title">{character.name}</span>
+          {(character.ref_image || character.variants.some((v) => v.ref_image)) && (
+            <span className="lib-ref-mark" title={t.refImage}>
+              <RefImageIcon size={12} />
+            </span>
+          )}
           {character.lines_stale && <StaleMark />}
           <span className="lib-card-count">{t.variantCount(character.variants.length)}</span>
         </button>
@@ -494,6 +536,13 @@ function CharacterCard({
         <div className="lib-card-body">
           {readOnly ? (
             <>
+              <EntryRefImage
+                kind="character"
+                id={character.id}
+                refImage={character.ref_image}
+                folderId={folderId}
+                readOnly
+              />
               <div className="lib-block">
                 <div className="lib-readonly">{character.description || t.emptyParen}</div>
                 <EntryFields entry={character} />
@@ -507,6 +556,12 @@ function CharacterCard({
                 maxLength={120}
                 autoFocus={autoOpen}
                 onCommit={(name) => name && update({ name })}
+              />
+              <EntryRefImage
+                kind="character"
+                id={character.id}
+                refImage={character.ref_image}
+                folderId={folderId}
               />
               <div className="lib-field">
                 <span className="info-label">{t.note}</span>

@@ -5,6 +5,7 @@ import type { Attachment, LibraryProposal, Message } from "../api/types";
 import { useChat } from "../store/chat";
 import { useProjects } from "../store/projects";
 import { useGen, useSettings } from "../store/settings";
+import { useToasts } from "../store/toast";
 import { useUi } from "../store/ui";
 import { autoLibraryLabel } from "../lib/genSettings";
 import { describeCharacter, ownLayer } from "../lib/library";
@@ -99,8 +100,11 @@ export function ChatView() {
   const cancelGeneration = useChat((s) => s.cancelGeneration);
   const loadConversations = useChat((s) => s.loadConversations);
   const proposals = useProjects((s) => s.proposals[convId]);
+  const selection = useProjects((s) => s.selection[convId]);
+  const bindAttachmentRefImage = useProjects((s) => s.bindAttachmentRefImage);
   const loadProposals = useProjects((s) => s.loadProposals);
   const loadSelection = useProjects((s) => s.loadSelection);
+  const pushToast = useToasts((s) => s.push);
   const setMain = useChat((s) => s.setMain);
 
   /**
@@ -534,6 +538,14 @@ export function ChatView() {
               ? (att) => void setMain(convId, att.message_id, att.position)
               : undefined
           }
+          selection={selection}
+          onBindRef={async (att, target) => {
+            const ok = await bindAttachmentRefImage(target.kind, target.id, att.id, {
+              convId,
+            });
+            if (ok) pushToast(t.setAsEntryRefSuccess(target.label), "success");
+            return ok;
+          }}
           onIndex={(i) =>
             setLightbox((lb) => {
               const next = lb ? albums[lb.kind][i] : null;

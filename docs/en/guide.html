@@ -95,15 +95,15 @@
 <p>While a picture is being painted, the send button at the bottom right of the composer turns into a stop button; click it to stop. If several pictures are being painted at once, there is also a “Stop and keep this picture” button: the pictures already finished stay, and the rest are not painted.</p>
 
 <h3 id="main-picture">The lightbox and the main picture</h3>
-<p>Click a picture to open it large. In the lightbox you can step left and right through every picture in the conversation. The bar at the bottom says which picture this is, its size, the random seed and so on, with three buttons beside it: Set as main picture, Download the original, Add to references.</p>
+<p>Click a picture to open it large. In the lightbox you can step left and right through every picture in the conversation. The bar at the bottom says which picture this is, its size, the random seed and so on, with four buttons beside it: Set as main picture, Download the original, Add to references, Set as entry reference (which binds the picture straight to a character, variant or lore entry in the library for V5 precise reference).</p>
 <p>If you set “Pictures” in the generation settings to 2 to 4, each message paints several pictures, each a little different. In the lightbox you can then mark the one you like best with “Set as main picture”; the next time you ask Vallotton for a change, that is the one it changes. If you have not chosen, the first one is the main picture.</p>
-<figure><img class="shot" src="../assets/shots/en/lightbox.jpg" alt="The lightbox: the picture enlarged in the middle; the bar at the bottom says which picture it is, its size and the random seed, with the three buttons Set as main picture, Download the original and Add to references beside it" loading="lazy"><figcaption>The lightbox. At the bottom, in order: which picture it is, the size, the random seed, and the three buttons Set as main picture, Download the original, Add to references.</figcaption></figure>
+<figure><img class="shot" src="../assets/shots/en/lightbox.jpg" alt="The lightbox: the picture enlarged in the middle; the bar at the bottom says which picture it is, its size and the random seed, with buttons beside it" loading="lazy"><figcaption>The lightbox. At the bottom, in order: which picture it is, the size, the random seed, and the buttons Set as main picture, Download the original, Add to references, Set as entry reference.</figcaption></figure>
 
 <h3 id="references">The composer and reference pictures</h3>
 <p>You can attach reference pictures to a message to show Vallotton the style, the character or the composition you have in mind: “paint in the style of this one”, “this is what she looks like”. To add one, click the paperclip button at the bottom left of the composer, or just drag the picture into the composer. A message takes up to 6 pictures, each at most 15 MB.</p>
 <p>A finished picture can be a reference too: click “Add to references” in the lightbox and it lands in the composer. Bear in mind that Vallotton does not edit a reference picture directly; a reference is only something for it to look at.</p>
 <p>By default a reference picture counts only for the message it is attached to. If you want earlier references to stay in force, turn on “Sticky references” in the generation settings in the right bar; from then on every message carries all the references attached so far, up to 6.</p>
-<p>The row of chips above the composer shows the library entries this conversation is using now, and whether reflection, continuous generation, sticky references and so on are turned on. Rest the mouse on a chip to see what it holds; click it to open the right bar.</p>
+<p>The row of chips above the composer shows the library entries this conversation is using now, and whether reflection, continuous generation, sticky references, precise reference and so on are turned on. Rest the mouse on a chip to see what it holds; click it to open the right bar.</p>
 
 <h3 id="rightbar">The right bar</h3>
 <p>The right bar holds the settings of the current conversation, in four blocks from top to bottom:</p>
@@ -147,6 +147,7 @@ Variant “School uniform”
   <li>In a variant, write down every piece of clothing from head to toe, even if this picture only goes down to the knees. Anything left out may come out differently in every picture.</li>
   <li>Use the spelling NovelAI knows, <code>short hair</code> rather than <code>hair is short</code>. When unsure, ask Vallotton; it looks tags up.</li>
 </ul>
+<p>Each entry can also hold an optional <b>reference image</b> (uploaded in the project page or the right-bar entry editor, or bound in one click from the lightbox with “Set as entry reference”). When “Precise reference” is turned on in the generation settings and the round uses entries that have reference images, Vallotton sends them through NovelAI V5's Precise Reference and picks the mode and strength automatically from the entry kind: a character with a referenced variant uses character + costume reference, two referenced characters are stitched into a single two-character sheet, and lore entries are sent as style or scene references. Entries with a reference image show a small image icon in the list.</p>
 <figure><img class="shot" src="../assets/shots/en/library.png" alt="The character “Shuang” opened on the project page: the note, the tags and one variant" loading="lazy"><figcaption>A character, opened. Under the note are the positive tags, negative tags and prose; the variant sits inside the character and has tags of its own.</figcaption></figure>
 
 <h3 id="selection">Attaching and detaching entries</h3>
@@ -185,6 +186,7 @@ Variant “School uniform”
 <tr><td>Continuous</td><td>1-20</td><td>How many pictures one message paints in a row, see <a href="#continuous">continuous generation</a>. 1 means no continuous generation.</td></tr>
 <tr><td>Auto library</td><td>Off, Edits only, All</td><td>Whether Vallotton asks before changing the project library. “Off” means it asks every time; “Edits only” means it asks when creating an entry but not when changing an existing one; “All” means it never asks.</td></tr>
 <tr><td>Sticky references</td><td>On, off</td><td>Whether reference pictures sent earlier stay in the context, see <a href="#references">the composer and reference pictures</a>.</td></tr>
+<tr><td>Precise reference</td><td>On, off</td><td>Whether to send the reference images of attached library entries through NovelAI V5's Precise Reference. Off by default in new conversations; when turned on, a “Precise reference” chip appears above the composer, and every reflection redraw carries the references as well. Each active reference costs 5 extra Anlas per picture (outside the Opus free allowance) and works at Mid and High quality (V5) only; Low quality skips it automatically.</td></tr>
 </table></div>
 
 <h2 id="reflection">Reflection</h2>
@@ -206,7 +208,7 @@ Variant “School uniform”
 <p>When the first picture is finished, Vallotton sends that quick phrase for you, paints the next picture, and so on up to the number you set. This runs in the background and is not interrupted even if you close the browser; “In progress” on the settings page shows how many pictures are still to come. To stop partway, click the stop button in the composer.</p>
 
 <h2 id="inspect">The inspector</h2>
-<p>If you want to know how Vallotton worked inside during a given round, click the “Inspect” button under the message to open the inspector. It shows the complete internal record of that message.</p>
+<p>If you want to know how Vallotton worked inside during a given round, click the “Inspect” button under the message to open the inspector. It shows the complete internal record of that message, including the library entries used, any V5 precise reference images and settings actually sent, the prompts and the reflection record.</p>
 <p>There is a lot in it, and most of the time you will not need it. When what came out is not what you said, open it and see where the understanding went astray.</p>
 <figure><img class="shot" src="../assets/shots/en/inspector.png" alt="The inspector: Vallotton's reply at the top, under it the brief it wrote and the entries this picture uses" loading="lazy"><figcaption>The inspector. At the top is Vallotton's reply, then the brief it wrote and the entries this picture uses; scrolling down there are the entries it wrote down, the entries the drawing model got, the prompts, the reflection record and more.</figcaption></figure>
 

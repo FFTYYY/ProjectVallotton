@@ -231,3 +231,55 @@
 /* a setting's title and its category share a line */
 .lib-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(8em, 12em); gap: 10px; }
 @media (max-width: 640px) { .lib-row { grid-template-columns: minmax(0, 1fr); } }
+
+/* entry reference image (NovelAI V5 precise reference) */
+.lib-ref-mark {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  color: var(--brass-deep);
+}
+.entry-ref { display: flex; align-items: center; }
+.entry-ref-upload {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border: 1px dashed var(--rule-strong);
+  border-radius: var(--r-1);
+  background: transparent;
+  color: var(--ink-3);
+  font-size: 12px;
+  transition: border-color var(--fast) var(--ease), color var(--fast) var(--ease);
+}
+.entry-ref-upload:hover:not(:disabled) { border-color: var(--accent); color: var(--accent-deep); }
+.entry-ref-set {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.entry-ref-thumb {
+  display: block;
+  width: 56px;
+  height: 72px;
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--r-1);
+  overflow: hidden;
+  background: var(--surface-soft);
+  flex-shrink: 0;
+}
+.entry-ref.compact .entry-ref-thumb { width: 42px; height: 54px; }
+.entry-ref-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.entry-ref-actions { display: inline-flex; align-items: center; gap: 4px; }
+.entry-ref-btn {
+  padding: 3px 9px;
+  border: 1px solid var(--rule);
+  border-radius: var(--r-1);
+  background: var(--surface-soft);
+  color: var(--ink-2);
+  font-size: 11.5px;
+  transition: border-color var(--fast) var(--ease), color var(--fast) var(--ease);
+}
+.entry-ref-btn:hover:not(:disabled) { border-color: var(--accent); color: var(--accent-deep); }
+.inspect-ref-thumbs { display: flex; gap: 4px; }
+.inspect-ref-thumbs img { max-height: 92px; border-radius: var(--r-1); border: 1px solid var(--rule); }

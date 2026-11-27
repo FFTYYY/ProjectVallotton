@@ -106,6 +106,7 @@ def arm(
     n_images: int | None,
     reflection_rounds: int | None,
     sticky_refs: bool,
+    precise_ref: bool = False,
 ) -> None:
     """
     Open a run. Called when the user sends by hand, or presses 重跑.
@@ -173,6 +174,7 @@ def arm(
                 "n_images": n_images,
                 "reflection_rounds": reflection_rounds,
                 "sticky_refs": bool(sticky_refs),
+                "precise_ref": bool(precise_ref),
             },
         )
     log.info("continuous run armed in %s (%s rounds)", conversation.id, rounds)
@@ -372,6 +374,7 @@ def _new_assistant(conv: Conversation, run: dict) -> None:
         force_n_images=run.get("n_images"),
         force_reflection_rounds=run.get("reflection_rounds"),
         sticky_refs=bool(run.get("sticky_refs")),
+        precise_ref=bool(run.get("precise_ref")),
         heartbeat_at=timezone.now(),
     )
     Conversation.objects.filter(id=conv.id).update(updated_at=timezone.now())

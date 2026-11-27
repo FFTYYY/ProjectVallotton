@@ -62,6 +62,7 @@ const wire = (over: Partial<GenSettings> = {}): GenSettings =>
     continuous_rounds: 1,
     continuous_phrase_id: null,
     sticky_refs: false,
+    precise_ref: false,
     ...over,
   }) as GenSettings;
 
@@ -100,6 +101,7 @@ describe("what a new conversation is given", () => {
         continuousRounds: 1,
         continuousPhraseId: null,
         stickyRefs: false,
+        preciseRef: false,
       quality: "mid" as const,
       autoLibrary: "off" as const,
       },
@@ -175,6 +177,7 @@ describe("what the controls show", () => {
         continuousRounds: 1,
         continuousPhraseId: null,
         stickyRefs: false,
+        preciseRef: false,
       quality: "mid" as const,
       autoLibrary: "off" as const,
       },
@@ -360,5 +363,15 @@ describe("what the controls show", () => {
     useSettings.getState().point("b");
     useSettings.getState().point(null);
     expect(shown().nImages).toBe(2);
+  });
+
+  it("toggles preciseRef off by default and sends precise_ref on change", async () => {
+    useSettings.getState().point("a");
+    expect(shown().preciseRef).toBe(false);
+    useSettings.getState().setPreciseRef(true);
+    await flush();
+    expect(shown().preciseRef).toBe(true);
+    expect(patched).toHaveLength(1);
+    expect(patched[0].body).toEqual({ gen_settings: { precise_ref: true } });
   });
 });

@@ -47,9 +47,10 @@ def thumb_name(att) -> str:
     return f"{att.id}-{THUMB_EDGE}.jpg"
 
 
-def make_thumbnail(att) -> bool:
+def make_thumbnail(att, *, thumb_dir: str | None = None) -> bool:
     """
-    Write the small JPEG for an attachment. Says whether there is one now.
+    Write the small JPEG for an attachment or reference image. Says whether
+    there is one now.
 
     Called the first time one is asked for. Concurrent callers may both do the
     work; they write the same bytes to the same path, so the loser of that race
@@ -75,7 +76,12 @@ def make_thumbnail(att) -> bool:
         # a same-size file already on disk is the one being replaced; without
         # this Django keeps both and invents a suffix for the new one
         name = thumb_name(att)
-        beside = f"conversations/{att.message.conversation_id}/thumbs/{name}"
+        folder = (
+            thumb_dir
+            if thumb_dir is not None
+            else f"conversations/{att.message.conversation_id}/thumbs"
+        )
+        beside = f"{folder}/{name}"
         if default_storage.exists(beside):
             default_storage.delete(beside)
         att.thumb.save(name, ContentFile(buf.getvalue()), save=True)

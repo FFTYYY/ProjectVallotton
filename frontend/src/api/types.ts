@@ -28,6 +28,26 @@ export interface CharacterPrompt {
   center_y: number | null;
 }
 
+export interface RefImage {
+  id: string;
+  url: string;
+  thumb_url: string;
+  width: number | null;
+  height: number | null;
+}
+
+export interface PreciseRefRecord {
+  ref_image_id?: string;
+  ref_image_ids?: string[];
+  composite?: boolean;
+  mode: string;
+  strength: number;
+  kind: "character" | "costume" | "style" | "scene";
+  label: string;
+  thumb_url?: string;
+  thumb_urls?: string[];
+}
+
 export interface NaiPrompts {
   n_images: number;
   size: "portrait" | "landscape" | "square";
@@ -36,6 +56,7 @@ export interface NaiPrompts {
   base_prompt: string;
   character_prompts: CharacterPrompt[];
   negative_prompt: string;
+  precise_refs?: PreciseRefRecord[];
 }
 
 /**
@@ -137,13 +158,14 @@ export interface Message {
   localText?: string;
 }
 
-/** 出图数量 / 反思轮数 / 连续生成 / 常驻参考, as this conversation is set. */
+/** 出图数量 / 反思轮数 / 连续生成 / 常驻参考 / 精准参考, as this conversation is set. */
 export interface GenSettings {
   n_images: number;
   reflection_rounds: number;
   continuous_rounds: number;
   continuous_phrase_id: string | null;
   sticky_refs: boolean;
+  precise_ref: boolean;
   quality: string;
   auto_library: string;
 }
@@ -221,6 +243,8 @@ export interface EntryFields {
   origin_seq: number | null;
   /** the note was edited and the tags have not been rewritten from it yet */
   lines_stale?: boolean;
+  /** optional visual reference bound to this entry for NovelAI V5 precise reference */
+  ref_image?: RefImage | null;
 }
 
 /** what a PATCH of an entry may carry; tags go as lists */

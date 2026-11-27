@@ -25,6 +25,41 @@ def attachment_thumb_path(instance: "Attachment", filename: str) -> str:
     return f"conversations/{instance.message.conversation_id}/thumbs/{filename}"
 
 
+def ref_image_upload_path(instance: "ReferenceImage", filename: str) -> str:
+    return f"ref_images/{instance.id}-{filename}"
+
+
+def ref_image_thumb_path(instance: "ReferenceImage", filename: str) -> str:
+    return f"ref_images/thumbs/{filename}"
+
+
+class ReferenceImage(models.Model):
+    """
+    A stored reference picture bound to a library entry (a character sheet,
+    an outfit reference, a style or scene reference) and replayed on redraws
+    and branches by id.
+
+    Kept as its own table rather than a FileField on each entry so one picture
+    can be shared across conversation branches and kept alive for historical
+    turns' redraws and inspector views even after an entry replaces or clears
+    its reference image.
+    """
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    file = models.FileField(upload_to=ref_image_upload_path, max_length=400)
+    thumb = models.FileField(
+        upload_to=ref_image_thumb_path, max_length=400, blank=True, default=""
+    )
+    mime = models.CharField(max_length=64, default="image/png")
+    width = models.IntegerField(null=True, blank=True)
+    height = models.IntegerField(null=True, blank=True)
+    size_bytes = models.BigIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self) -> str:
+        return f"ref {self.file.name}"
+
+
 class WithLines:
     """
     What a setting, a character and a costume share: they are entries.
@@ -140,6 +175,9 @@ class Setting(WithLines, models.Model):
     #: whatever the lead names; blank means 其他. A label for people and for
     #: the lead's own ordering; the app attaches no behaviour to it.
     category = models.CharField(max_length=40, blank=True, default="")
+    ref_image = models.ForeignKey(
+        ReferenceImage, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
     #: when the text last changed, by anyone
     text_edited_at = models.DateTimeField(null=True, blank=True)
     #: when a model last wrote the lines, or read them and let them stand. A
@@ -207,6 +245,9 @@ class Character(WithLines, models.Model):
     negative = models.JSONField(default=list, blank=True)
     prose = models.TextField(blank=True, default="")
     origin_seq = models.BigIntegerField(null=True, blank=True)
+    ref_image = models.ForeignKey(
+        ReferenceImage, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
     #: when the text last changed, by anyone
     text_edited_at = models.DateTimeField(null=True, blank=True)
     #: when a model last wrote the lines, or read them and let them stand. A
@@ -262,6 +303,9 @@ class CharacterVariant(WithLines, models.Model):
     negative = models.JSONField(default=list, blank=True)
     prose = models.TextField(blank=True, default="")
     origin_seq = models.BigIntegerField(null=True, blank=True)
+    ref_image = models.ForeignKey(
+        ReferenceImage, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
     #: when the text last changed, by anyone
     text_edited_at = models.DateTimeField(null=True, blank=True)
     #: when a model last wrote the lines, or read them and let them stand. A
@@ -422,6 +466,10 @@ class Message(models.Model):
     #: pictures this turn's history carries, so turning it off goes straight
     #: back to normal and no picture is ever in the context twice.
     sticky_refs = models.BooleanField(default=False)
+    #: Whether V5 精准参考 was on when this turn was sent. Carried on the row
+    #: like sticky_refs so a continuous run or reflection round knows whether
+    #: bound library reference images should be sent to NovelAI.
+    precise_ref = models.BooleanField(default=False)
     #: How many reflection rounds this turn was allowed, from the slider at the
     #: moment it was sent. 0 or null means the feature was off. Carried on the
     #: row rather than read live so a 重跑 replays the turn it is replacing.

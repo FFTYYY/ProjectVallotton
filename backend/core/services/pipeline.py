@@ -36,7 +36,6 @@ import logging
 import secrets
 import threading
 import uuid
-from concurrent.futures import ThreadPoolExecutor, as_completed
 from contextlib import contextmanager
 from dataclasses import dataclass
 
@@ -61,7 +60,7 @@ from core.models import (
 
 from . import (
     assemble, continuous, drawnote, gensettings, imaging, library, llm, novelai,
-    proposals, providers, reflection,
+    precise_ref, proposals, providers, reflection,
 )
 from core import ui_text
 from core.services import notices
@@ -647,6 +646,19 @@ def _paint(message: Message, nai_prompts: dict, seed: int | None = None) -> int:
         nai_prompts.get("size", "portrait"),
     )
     tier = nai_prompts.get("tier") or gensettings.DEFAULTS["quality"]
+    resolved_refs, had_missing_refs = precise_ref.resolve_for_novelai(
+        nai_prompts.get("precise_refs")
+    )
+    if had_missing_refs:
+        raw = Message.objects.filter(id=message.id).values_list("model_raw", flat=True).first()
+        raw = raw if isinstance(raw, dict) else {}
+        existing_notes = list(raw.get("draw_notes") or [])
+        if ui_text.PRECISE_REF_MISSING_FILE not in existing_notes:
+            existing_notes.append(ui_text.PRECISE_REF_MISSING_FILE)
+            Message.objects.filter(id=message.id).update(
+                model_raw={**raw, "draw_notes": existing_notes}
+            )
+    extra_kw = {"precise_refs": resolved_refs} if resolved_refs else {}
 
     produced = 0
     errors: list[Exception] = []
@@ -657,42 +669,35 @@ def _paint(message: Message, nai_prompts: dict, seed: int | None = None) -> int:
     taken = [a.position for a in message.attachments.filter(kind="generated")]
     already = (max(taken) + 1) if taken else 0
 
-    def keep(index: int, png: bytes, seed: int) -> bool:
-        """
-        Save one finished image — even if the turn was cancelled meanwhile.
-
-        By the time an image exists NovelAI has already been billed for it, so
-        throwing it away would charge the user for nothing. All N requests are
-        in flight before the first result lands, so a cancel cannot avoid the
-        cost either; the honest thing is to keep the work. The message itself
-        still ends up "cancelled" — it simply carries what it produced.
-        """
-        _save_generated_image(message, png, seed, already + index)
+    def keep(index: int, png: bytes, got_seed: int) -> bool:
+        """Save one finished image — even if the turn was cancelled meanwhile."""
+        _save_generated_image(message, png, got_seed, already + index)
         return True
 
     if n == 1:
-        png, got = novelai.generate_one(*args, seed=seed, tier=tier)
+        png, got = novelai.generate_one(*args, seed=seed, tier=tier, **extra_kw)
         if keep(0, png, got):
             produced = 1
     else:
-        with ThreadPoolExecutor(max_workers=n) as pool:
-            futures = {
-                pool.submit(_generate_in_thread, *args, seed=seed if i == 0 else None,
-                            tier=tier): i
-                for i in range(n)
-            }
-            done = 0
-            for fut in as_completed(futures):
-                done += 1
-                try:
-                    png, seed = fut.result()
-                except Exception as exc:  # noqa: BLE001 — one image may fail
-                    errors.append(exc)
-                    log.warning("one image of %d failed: %s", n, exc)
-                    continue
-                if keep(futures[fut], png, seed):
-                    produced += 1
-                _set_phase(message.id, f"painting:{done}/{n}")
+        # NovelAI enforces 1 concurrent request per account (HTTP 429 on overlap),
+        # so multi-image batches run sequentially with n_samples=1: every image
+        # gets Opus free base coverage and a cancel stops remaining images before
+        # they are billed.
+        for i in range(n):
+            if i > 0:
+                _check_cancel(message.id)
+            try:
+                png, got = _generate_in_thread(
+                    *args, seed=seed if i == 0 else None, tier=tier, **extra_kw
+                )
+            except Exception as exc:  # noqa: BLE001 — one image may fail
+                errors.append(exc)
+                log.warning("one image of %d failed: %s", n, exc)
+                _set_phase(message.id, f"painting:{i + 1}/{n}")
+                continue
+            if keep(i, png, got):
+                produced += 1
+            _set_phase(message.id, f"painting:{i + 1}/{n}")
 
     # only fail the turn when nothing at all came back
     if errors and produced == 0:
@@ -828,7 +833,40 @@ def _prompts_and_paint(message: Message, spec: dict, ctx: DrawContext) -> tuple[
     message.refresh_from_db()
     # settle the count here, so the dict stored, the dict painted and the dict
     # returned to a reflection round are all the same one
+    prior_direct_refs = list(
+        ((message.nai_prompts or {}).get("direct_precise_refs") or [])
+        if isinstance(message.nai_prompts, dict) else []
+    )
     nai_prompts = _with_count(message, nai_prompts)
+    tier_now = nai_prompts.get("tier") or gensettings.DEFAULTS["quality"]
+    planned_refs, ref_notes, reset_seed = precise_ref.plan_references(
+        ctx.exposure.entries,
+        draw["assembly"],
+        nai_prompts.get("character_prompts") or [],
+        tier=tier_now,
+        enabled=bool(message.precise_ref),
+    )
+    if message.precise_ref and prior_direct_refs:
+        if tier_now == "low":
+            if ui_text.PRECISE_REF_SKIPPED_LOW_QUALITY not in ref_notes:
+                ref_notes.append(ui_text.PRECISE_REF_SKIPPED_LOW_QUALITY)
+        else:
+            seen_ids = {r.get("ref_image_id") for r in planned_refs if r.get("ref_image_id")}
+            for dref in prior_direct_refs:
+                if len(planned_refs) >= precise_ref.MAX_PRECISE_REFS:
+                    break
+                if dref.get("ref_image_id") not in seen_ids:
+                    planned_refs.append(dict(dref))
+                    seen_ids.add(dref.get("ref_image_id"))
+    if planned_refs:
+        chars = precise_ref.ensure_multi_char_coords(
+            nai_prompts.get("character_prompts") or [], planned_refs
+        )
+        nai_prompts = {**nai_prompts, "character_prompts": chars, "precise_refs": planned_refs}
+    elif "precise_refs" in nai_prompts:
+        nai_prompts = {k: v for k, v in nai_prompts.items() if k != "precise_refs"}
+    if prior_direct_refs:
+        nai_prompts = {**nai_prompts, "direct_precise_refs": prior_direct_refs}
     fields: dict = {
         "kind": "image", "nai_prompts": nai_prompts, "draw_brief": spec,
         # what the prompt was made from and made with, for the next picture
@@ -841,6 +879,8 @@ def _prompts_and_paint(message: Message, spec: dict, ctx: DrawContext) -> tuple[
         },
     }
     notes = assemble.lint(nai_prompts)
+    if ref_notes:
+        notes.extend(ref_notes)
     if over:
         # NovelAI reads the first part of an over-long prompt and paints
         # from that; the person should know the rest went unread
@@ -855,15 +895,23 @@ def _prompts_and_paint(message: Message, spec: dict, ctx: DrawContext) -> tuple[
          if compressed else None),
     ) if v}
     before = {a.id for a in message.attachments.filter(kind="generated")}
+    paint_seed = None if (reset_seed and not ctx.same_drawing) else ctx.seed
     try:
-        _paint(message, nai_prompts, seed=ctx.seed)
+        _paint(message, nai_prompts, seed=paint_seed)
     finally:
         # Written after the paint, not before, and even when the paint was
         # cancelled: the drawing model's work is this turn's whatever happened
         # to the canvas, and a later look at the turn should find it.
         raw = Message.objects.filter(id=message.id).values_list("model_raw", flat=True).first()
         raw = raw if isinstance(raw, dict) else {}
-        Message.objects.filter(id=message.id).update(model_raw={**raw, **kept}, **fields)
+        merged_raw = {**raw, **kept}
+        if raw.get("draw_notes") and kept.get("draw_notes"):
+            merged_notes = list(kept["draw_notes"])
+            for note in raw["draw_notes"]:
+                if note not in merged_notes:
+                    merged_notes.append(note)
+            merged_raw["draw_notes"] = merged_notes
+        Message.objects.filter(id=message.id).update(model_raw=merged_raw, **fields)
     message.refresh_from_db()
     images = [a for a in message.attachments.filter(kind="generated").order_by("position")
               if a.id not in before]
@@ -1410,10 +1458,10 @@ def run_generation(message_id) -> None:
             log.exception("could not reconcile the continuous run for %s", message.id)
 
 
-def run_redraw(message_id) -> None:
+def run_redraw(message_id, *, seed: int | None = None) -> None:
     """
     Complete a pending assistant message that already carries nai_prompts
-    (redraw: NovelAI only, new random seeds, no model call).
+    (redraw: NovelAI only, new random seeds unless `seed` is given, no model call).
     """
     try:
         message = Message.objects.select_related("conversation").get(id=message_id)
@@ -1431,7 +1479,7 @@ def run_redraw(message_id) -> None:
             _check_cancel(message.id)
             prompts = message.nai_prompts or {}
             produced = _with_retries(
-                "painting", message.id, lambda: _paint(message, prompts)
+                "painting", message.id, lambda: _paint(message, prompts, seed=seed)
             )
             _finish(message.id, status="done", kind="image")
             log.info("redraw %s done (images=%d)", message.id, produced)

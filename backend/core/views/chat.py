@@ -401,6 +401,9 @@ def messages(request, conv_id: uuid.UUID):
     sticky_refs = _parse_flag(request.POST.get("sticky_refs"))
     if sticky_refs is None:
         sticky_refs = stored["sticky_refs"]
+    precise_ref = _parse_flag(request.POST.get("precise_ref"))
+    if precise_ref is None:
+        precise_ref = stored["precise_ref"]
     continuous_rounds = (
         _parse_continuous_rounds(request.POST.get("continuous_rounds"))
         or stored["continuous_rounds"]
@@ -445,6 +448,7 @@ def messages(request, conv_id: uuid.UUID):
                 n_images=force_n,
                 reflection_rounds=force_reflection,
                 sticky_refs=sticky_refs,
+                precise_ref=precise_ref,
             )
             seq = _next_seq(locked_conv)
             user_msg = Message.objects.create(
@@ -476,6 +480,7 @@ def messages(request, conv_id: uuid.UUID):
                 force_n_images=force_n,
                 force_reflection_rounds=force_reflection,
                 sticky_refs=sticky_refs,
+                precise_ref=precise_ref,
                 heartbeat_at=timezone.now(),
             )
             locked_conv.save(update_fields=["updated_at"])
@@ -775,6 +780,9 @@ def rerun_conversation(request, conv_id: uuid.UUID):
     sticky_refs = _parse_flag(body.get("sticky_refs"))
     if sticky_refs is None:
         sticky_refs = stored["sticky_refs"]
+    precise_ref = _parse_flag(body.get("precise_ref"))
+    if precise_ref is None:
+        precise_ref = stored["precise_ref"]
     continuous_rounds = (
         _parse_continuous_rounds(body.get("continuous_rounds"))
         or stored["continuous_rounds"]
@@ -819,6 +827,7 @@ def rerun_conversation(request, conv_id: uuid.UUID):
             n_images=force_n,
             reflection_rounds=force_reflection,
             sticky_refs=sticky_refs,
+            precise_ref=precise_ref,
         )
         new_msg = Message.objects.create(
             conversation=locked_conv,
@@ -828,6 +837,7 @@ def rerun_conversation(request, conv_id: uuid.UUID):
             force_n_images=force_n,
             force_reflection_rounds=force_reflection,
             sticky_refs=sticky_refs,
+            precise_ref=precise_ref,
             heartbeat_at=timezone.now(),
         )
         locked_conv.save(update_fields=["updated_at"])
@@ -983,6 +993,7 @@ def branch_conversation(request, msg_id: uuid.UUID):
                 # how this picture came to be this picture, carried with it
                 reflection_log=m.reflection_log,
                 auto_sent=m.auto_sent,
+                precise_ref=m.precise_ref,
                 # A copy belongs to no run: it is history the branch inherited,
                 # not work anything is waiting on. Left at the column's default
                 # a continuous run started in the branch counted it as one of

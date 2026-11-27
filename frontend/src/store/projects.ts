@@ -137,6 +137,24 @@ interface ProjectsState {
     patch: EntryPatch,
   ) => Promise<void>;
 
+  uploadEntryRefImage: (
+    kind: "setting" | "character" | "variant",
+    id: string,
+    file: File,
+    opts?: { folderId?: string; characterId?: string; convId?: string },
+  ) => Promise<boolean>;
+  bindAttachmentRefImage: (
+    kind: "setting" | "character" | "variant",
+    id: string,
+    attachmentId: string,
+    opts?: { folderId?: string; convId?: string },
+  ) => Promise<boolean>;
+  removeEntryRefImage: (
+    kind: "setting" | "character" | "variant",
+    id: string,
+    opts?: { folderId?: string; characterId?: string; convId?: string },
+  ) => Promise<boolean>;
+
   loadProposals: (convId: string) => Promise<void>;
   resolveProposal: (
     convId: string,
@@ -662,6 +680,138 @@ export const useProjects = create<ProjectsState>((set, get) => ({
       await get().loadSelection(convId);
     } catch (err) {
       toastErr(err);
+    }
+  },
+
+  uploadEntryRefImage: async (kind, id, file, opts) => {
+    const path =
+      kind === "setting"
+        ? `/api/settings/${id}/ref-image`
+        : kind === "character"
+          ? `/api/characters/${id}/ref-image`
+          : `/api/variants/${id}/ref-image`;
+    if (opts?.folderId) libraryReads.claim(opts.folderId);
+    try {
+      const form = new FormData();
+      form.append("image", file);
+      const updated = await api.postForm<Setting | Character | Variant>(path, form);
+      set((st) => {
+        const libraries = { ...st.libraries };
+        for (const [fid, lib] of Object.entries(libraries)) {
+          if (kind === "setting") {
+            libraries[fid] = {
+              ...lib,
+              settings: lib.settings.map((x) => (x.id === id ? (updated as Setting) : x)),
+            };
+          } else if (kind === "character") {
+            libraries[fid] = {
+              ...lib,
+              characters: lib.characters.map((x) => (x.id === id ? (updated as Character) : x)),
+            };
+          } else {
+            libraries[fid] = {
+              ...lib,
+              characters: lib.characters.map((c) => ({
+                ...c,
+                variants: c.variants.map((v) => (v.id === id ? (updated as Variant) : v)),
+              })),
+            };
+          }
+        }
+        return { libraries };
+      });
+      if (opts?.convId) await get().loadSelection(opts.convId);
+      return true;
+    } catch (err) {
+      toastErr(err);
+      return false;
+    }
+  },
+
+  bindAttachmentRefImage: async (kind, id, attachmentId, opts) => {
+    const path =
+      kind === "setting"
+        ? `/api/settings/${id}/ref-image`
+        : kind === "character"
+          ? `/api/characters/${id}/ref-image`
+          : `/api/variants/${id}/ref-image`;
+    try {
+      const updated = await api.post<Setting | Character | Variant>(path, {
+        attachment_id: attachmentId,
+      });
+      set((st) => {
+        const libraries = { ...st.libraries };
+        for (const [fid, lib] of Object.entries(libraries)) {
+          if (kind === "setting") {
+            libraries[fid] = {
+              ...lib,
+              settings: lib.settings.map((x) => (x.id === id ? (updated as Setting) : x)),
+            };
+          } else if (kind === "character") {
+            libraries[fid] = {
+              ...lib,
+              characters: lib.characters.map((x) => (x.id === id ? (updated as Character) : x)),
+            };
+          } else {
+            libraries[fid] = {
+              ...lib,
+              characters: lib.characters.map((c) => ({
+                ...c,
+                variants: c.variants.map((v) => (v.id === id ? (updated as Variant) : v)),
+              })),
+            };
+          }
+        }
+        return { libraries };
+      });
+      if (opts?.convId) await get().loadSelection(opts.convId);
+      return true;
+    } catch (err) {
+      toastErr(err);
+      return false;
+    }
+  },
+
+  removeEntryRefImage: async (kind, id, opts) => {
+    const path =
+      kind === "setting"
+        ? `/api/settings/${id}/ref-image`
+        : kind === "character"
+          ? `/api/characters/${id}/ref-image`
+          : `/api/variants/${id}/ref-image`;
+    if (opts?.folderId) libraryReads.claim(opts.folderId);
+    try {
+      const updated = await api.delete<Setting | Character | Variant>(path);
+      set((st) => {
+        const libraries = { ...st.libraries };
+        for (const [fid, lib] of Object.entries(libraries)) {
+          if (kind === "setting") {
+            libraries[fid] = {
+              ...lib,
+              settings: lib.settings.map((x) => (x.id === id ? (updated as Setting) : x)),
+            };
+          } else if (kind === "character") {
+            libraries[fid] = {
+              ...lib,
+              characters: lib.characters.map((x) => (x.id === id ? (updated as Character) : x)),
+            };
+          } else {
+            libraries[fid] = {
+              ...lib,
+              characters: lib.characters.map((c) => ({
+                ...c,
+                variants: c.variants.map((v) => (v.id === id ? (updated as Variant) : v)),
+              })),
+            };
+          }
+        }
+        return { libraries };
+      });
+      if (opts?.convId) await get().loadSelection(opts.convId);
+      return true;
+    } catch (err) {
+      toastErr(err);
+      return false;
     }
   },
 
